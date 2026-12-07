@@ -400,7 +400,7 @@ private fun NutritionCard(s: TodaySnapshot, sync: SyncUi, onSync: () -> Unit, on
         CardHeader(
             "Jedzenie",
             help = "Dane z Fitatu przez Health Connect. Dotknij karty, żeby poprawić albo wpisać ręcznie." +
-                if (s.trainingKcal > 0) " Cel jest dziś większy o ${Format.int(s.trainingKcal)} kcal z treningu (${Format.dec(s.trainingKcalFactor, 2).trimEnd('0').trimEnd(',')} × kcal z zegarka), makro proporcjonalnie." else "",
+                if (s.trainingKcal > 0) " Cel jest dziś większy o ${Format.int(s.trainingKcal)} kcal z treningu (${Format.dec(s.trainingKcalFactor, 2).trimEnd('0').trimEnd(',')} × kcal z zegarka; po treningu od 90 min część przechodzi na następny dzień). Białko i tłuszcz rosną najwyżej o 15%, reszta idzie w węglowodany." else "",
         ) {
             val label = when {
                 sync.running -> "synchronizuję…"
@@ -604,7 +604,7 @@ private fun ActivityTodayCard(s: TodaySnapshot, onAdd: () -> Unit) {
         if (!expanded) return@RytmCard
         CardHeader(
             "Szczegóły",
-            help = "Do celu jedzenia doliczam ${(s.trainingKcalFactor * 100).toInt()}% kcal z treningów (zegarki zwykle zawyżają spalanie), bez spacerów, bo te są już w ruchu z profilu. " +
+            help = "Do celu jedzenia doliczam ${(s.trainingKcalFactor * 100).toInt()}% kcal z treningów (zegarki zwykle zawyżają spalanie), bez spacerów, bo te są już w ruchu z profilu. Po treningu od 90 min 25% tej puli przechodzi na następny dzień. " +
                 "„kcal z zegarka” to aktywne kalorie treningu z Samsung Health (bez spoczynku). Kcal z „~” to szacunek z czasu i RPE, gdy zegarek ich nie podał. Procent zależy od celu: redukcja 50%, masa 100%, siła i wytrzymałość 90%, cele z Fitatu i pozostałe 75%. „Cały dzień” to całe spalanie dnia, razem z przemianą spoczynkową.",
         ) { Chip("+ dodaj", ChipTone.ACCENT, onClick = onAdd) }
         if (acts.isEmpty()) {

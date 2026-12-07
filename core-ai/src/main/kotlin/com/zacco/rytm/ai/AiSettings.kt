@@ -15,8 +15,8 @@ data class AiSettings(
     val provider: LlmProvider = LlmProvider.CLAUDE,
     val monthlyBudgetUsd: Double = 3.0,
     val eveningEnabled: Boolean = true,
-    /** Pora wieczornej analizy, minuty od północy (domyślnie 21:30). */
-    val eveningAtMin: Int = 21 * 60 + 30,
+    /** Pora wieczornej analizy, minuty od północy (domyślnie 23:50, po wieczornym spacerze i sporcie). */
+    val eveningAtMin: Int = 23 * 60 + 50,
     /** Raport tygodniowy w niedzielę o 20:00 (mocniejszy model, ok. 0,05 USD). */
     val weeklyEnabled: Boolean = true,
     /** Krótkie uzasadnienie planu po porannym check-inie (tani model). */

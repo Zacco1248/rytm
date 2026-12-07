@@ -48,18 +48,24 @@ data class NutritionTargets(
         if (deltaKcal == 0) this else copy(kcal = kcal + deltaKcal, carbsG = (carbsG + deltaKcal / 4).coerceAtLeast(50))
 
     /**
-     * Cel dnia z doliczonym treningiem. Jak w Fitatu: dodatkowe kcal rozkładamy na makro w tych samych proporcjach,
-     * więc białko, tłuszcz i węgle rosną o ten sam procent co kcal.
+     * Cel dnia z doliczonym treningiem. Białko i tłuszcz rosną proporcjonalnie do kcal (jak w Fitatu), ale najwyżej
+     * o [TRAINING_PROTEIN_FAT_MAX] (15%); reszta dodatkowych kcal idzie w węglowodany. Przy zwykłym treningu wychodzi
+     * prawie to samo co w Fitatu, a po długim wysiłku (np. 20 km) nadwyżka trafia głównie w węgle, czyli paliwo.
      */
     fun withTraining(extraKcal: Int): NutritionTargets {
         if (extraKcal <= 0 || kcal <= 0) return this
-        val f = (kcal + extraKcal).toDouble() / kcal
-        return copy(
-            kcal = kcal + extraKcal,
-            proteinG = (proteinG * f).roundToInt(),
-            fatG = (fatG * f).roundToInt(),
-            carbsG = (carbsG * f).roundToInt(),
-        )
+        val f = ((kcal + extraKcal).toDouble() / kcal).coerceAtMost(1 + TRAINING_PROTEIN_FAT_MAX)
+        val protein = (proteinG * f).roundToInt()
+        val fat = (fatG * f).roundToInt()
+        val baseCarbsKcal = kcal - proteinG * 4 - fatG * 9
+        val carbsKcal = baseCarbsKcal + extraKcal - (protein - proteinG) * 4 - (fat - fatG) * 9
+        val carbs = if (baseCarbsKcal > 0) (carbsG * carbsKcal.toDouble() / baseCarbsKcal).roundToInt() else carbsG + carbsKcal / 4
+        return copy(kcal = kcal + extraKcal, proteinG = protein, fatG = fat, carbsG = carbs.coerceAtLeast(carbsG))
+    }
+
+    companion object {
+        /** O ile najwyżej rosną białko i tłuszcz w dniu treningu. */
+        const val TRAINING_PROTEIN_FAT_MAX = 0.15
     }
 }
 

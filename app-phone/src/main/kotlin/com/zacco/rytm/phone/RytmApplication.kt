@@ -29,7 +29,7 @@ class RytmApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         SyncWorker.schedulePeriodic(this)
-        EveningWorker.schedule(this)
+        EveningWorker.schedule(this, replace = RytmData.get(this).ai.eveningMoved)
         WeeklyWorker.schedule(this)
         MonthlyWorker.schedule(this)
         com.zacco.rytm.data.nudge.NudgeWorker.schedule(this)

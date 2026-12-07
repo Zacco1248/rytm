@@ -242,13 +242,24 @@ class CoachEngine(
         activities = data.activities.filter { it.localDate() >= data.today.with(DayOfWeek.MONDAY).minusWeeks(1) },
         cancelled = data.cancelled,
         daysOff = data.dayNotes.filter { it.dayOff }.map { it.date }.toSet(),
+        hardSessions = com.zacco.rytm.domain.planner.HardSessions.find(data.activities, data.today, hrProfile(data)),
     )
 
-    /** Kcal z treningów dnia doliczane do celu: [UserProfile.trainingKcalFactor] × kcal z zegarka, bez spacerów. */
-    fun trainingKcal(data: CoachData, date: LocalDate): Int =
-        (data.activities.filter { it.localDate() == date && it.type != ActivityType.WALK }
-            .sumOf { it.kcal ?: estimateKcal(it, data.profile.weightKg) ?: 0 } *
-            data.profile.trainingKcalFactor).roundToInt()
+    /**
+     * Kcal z treningów doliczane do celu dnia: [UserProfile.trainingKcalFactor] × kcal z zegarka, bez spacerów.
+     * Po wysiłku od [LONG_SESSION_MIN] min [CARRY_OVER] tej puli przechodzi na następny dzień (uzupełnianie glikogenu, apetyt).
+     */
+    fun trainingKcal(data: CoachData, date: LocalDate): Int {
+        fun kcalOf(a: Activity) = (a.kcal ?: estimateKcal(a, data.profile.weightKg) ?: 0) * data.profile.trainingKcalFactor
+        fun share(a: Activity, nextDay: Boolean): Double {
+            if (a.durationMin < LONG_SESSION_MIN) return if (nextDay) 0.0 else 1.0
+            return if (nextDay) CARRY_OVER else 1 - CARRY_OVER
+        }
+        val counted = data.activities.filter { it.type != ActivityType.WALK }
+        val own = counted.filter { it.localDate() == date }.sumOf { kcalOf(it) * share(it, nextDay = false) }
+        val carried = counted.filter { it.localDate() == date.minusDays(1) }.sumOf { kcalOf(it) * share(it, nextDay = true) }
+        return (own + carried).roundToInt()
+    }
 
     private fun alcoholOn(data: CoachData, date: LocalDate): Int =
         data.dayNotes.filter { it.date == date }.sumOf { it.alcoholDrinks }
@@ -307,6 +318,9 @@ class CoachEngine(
         private const val HEAVY_DAY_MIN_LOAD = 300
         private const val HEAVY_DAY_FACTOR = 1.5
         private const val PROTEIN_IN_TARGET = 0.95
+        /** Od tylu minut część kcal z treningu przechodzi na następny dzień. */
+        const val LONG_SESSION_MIN = 90
+        const val CARRY_OVER = 0.25
         private val PLANNED_TRAINING = setOf(DayKind.STRENGTH, DayKind.PERSONAL_TRAINING, DayKind.FIXED_SPORT, DayKind.CARDIO)
 
         /** Przybliżone sRPE dnia z planu: typowy czas × typowe RPE dla intensywności. */

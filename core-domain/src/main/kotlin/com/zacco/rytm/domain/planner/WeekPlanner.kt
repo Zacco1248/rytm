@@ -26,6 +26,8 @@ data class PlanningContext(
     val cancelled: Set<LocalDate> = emptySet(),
     /** Dni oznaczone „dziś wolne”: odpoczynek, a brakujące sesje siłowe przechodzą na kolejne dni tygodnia. */
     val daysOff: Set<LocalDate> = emptySet(),
+    /** Ostatnie sesje cardio dużo cięższe niż zwykle (np. 20 km biegu): po nich kilka dni lżej. */
+    val hardSessions: List<HardSession> = emptyList(),
 )
 
 /**
@@ -156,7 +158,48 @@ class WeekPlanner(
             if (d.kind in TRAINING_KINDS) d = unloadAfter(heavy, d, tomorrow)
         }
 
+        // Regeneracja po sesji dużo cięższej niż zwykle, proporcjonalnie do obciążenia.
+        afterHardSession(day.date, context)?.let { (s, k) -> d = recoverAfter(s, k, d) }
+
         if (day.date == context.today) d = applyReadiness(d, context)
+        return d
+    }
+
+    /** Najbardziej wymagająca regeneracji ciężka sesja przed [date] i który to dzień po niej (od 1). */
+    private fun afterHardSession(date: LocalDate, context: PlanningContext): Pair<HardSession, Int>? =
+        context.hardSessions.mapNotNull { s ->
+            val k = java.time.temporal.ChronoUnit.DAYS.between(s.date, date).toInt()
+            if (k in 1..s.days) s to k else null
+        }.maxWithOrNull(compareBy<Pair<HardSession, Int>>({ if (it.second <= it.first.restDays) 1 else 0 }, { it.first.days - it.second }))
+
+    private fun recoverAfter(s: HardSession, k: Int, day: PlannedDay): PlannedDay {
+        val what = "Dzień $k z ${s.days} po długim wysiłku (${HardSessions.describe(s)})"
+        if (day.kind == DayKind.FIXED_SPORT || day.kind == DayKind.PERSONAL_TRAINING) {
+            return day.withWarning("$what: graj spokojniej, bez wyciskania maksimum.")
+        }
+        if (day.kind !in TRAINING_KINDS) return day
+        if (k <= s.restDays) {
+            return day.copy(kind = DayKind.MOBILITY, title = "Spacer + mobilność 20–30 min", intensity = Intensity.LOW, focus = null, cardio = null)
+                .withRationale("$what: dziś bez biegania i ciężkich nóg. Spacer i mobilność przyspieszają regenerację bardziej niż leżenie.")
+        }
+        var d = day.copy(intensity = minOf(day.intensity, Intensity.MODERATE))
+        when (d.kind) {
+            DayKind.STRENGTH -> if (d.focus != StrengthFocus.UPPER) {
+                d = d.copy(title = strengthTitle(StrengthFocus.UPPER), focus = StrengthFocus.UPPER)
+                    .withRationale("$what: nogi jeszcze się regenerują, dziś góra.")
+            } else {
+                d = d.withRationale("$what: siła bez zmian, nogi odpoczywają.")
+            }
+            DayKind.CARDIO -> {
+                val c = d.cardio
+                if (c != null && c.type != CardioType.EASY) {
+                    val easy = CardioLibrary.session(c.kind, CardioType.EASY, config.cardioMinutes, config.treadmill, config.indoorBike)
+                    d = d.copy(title = easy.title, cardio = easy)
+                }
+                d = d.copy(intensity = Intensity.LOW).withRationale("$what: tylko spokojnie, bez interwałów i długiego wyjścia.")
+            }
+            else -> d = d.copy(intensity = Intensity.LOW).withRationale("$what: lekko.")
+        }
         return d
     }
 

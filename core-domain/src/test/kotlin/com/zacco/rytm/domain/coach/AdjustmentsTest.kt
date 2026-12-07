@@ -26,12 +26,18 @@ class AdjustmentsTest {
     private fun at(date: LocalDate, hour: Int) = date.atTime(LocalTime.of(hour, 0)).atZone(RytmTime.zone).toInstant()
 
     @Test
-    fun `training adds 75 percent of watch kcal and scales macros like Fitatu`() {
+    fun `training adds 75 percent of watch kcal, protein and fat grow at most 15 percent`() {
+        val small = NutritionTargets().withTraining(230)
+        assertEquals(2530, small.kcal)
+        assertEquals(177, small.proteinG) // 161 × 1,1: jak w Fitatu
+        assertEquals(79, small.fatG)
+        assertEquals(279, small.carbsG) // 253 × 1111 / 1008 kcal z węgli
+
         val t = NutritionTargets().withTraining(400)
         assertEquals(2700, t.kcal)
-        assertEquals(189, t.proteinG) // 161 × 2700 / 2300
-        assertEquals(85, t.fatG)
-        assertEquals(297, t.carbsG)
+        assertEquals(185, t.proteinG) // najwyżej +15%
+        assertEquals(83, t.fatG)
+        assertEquals(304, t.carbsG) // reszta w węglowodanach
 
         val data = CoachData(
             today = monday,
