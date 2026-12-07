@@ -26,7 +26,8 @@ import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * Wieczorna analiza raz dziennie o porze z ustawień (domyślnie 21:30). Po wykonaniu planuje się na kolejny wieczór.
+ * Wieczorna analiza raz dziennie o porze z ustawień (domyślnie 23:50). Analizuje dzień, na który ją zaplanowano,
+ * nawet gdy Android uruchomi ją z opóźnieniem po północy. Po wykonaniu planuje się na kolejny wieczór.
  * Z sieci korzysta tylko przy kluczu API; bez niego zapisuje podsumowanie z reguł.
  */
 class EveningWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -37,7 +38,7 @@ class EveningWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         try {
             if (ai.settings.value.eveningEnabled) {
                 data.profiles.ensureLoaded()
-                val today = LocalDate.now(RytmTime.zone)
+                val today = analysedDay(inputData.getString(KEY_DATE), ZonedDateTime.now(RytmTime.zone))
                 val saved = ai.evening(today)
                 notify(applicationContext, saved.review.summary)
                 WatchBridge.publish(applicationContext)
@@ -55,6 +56,14 @@ class EveningWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         private const val WORK = "evening-review"
         private const val CHANNEL = "evening"
         private const val NOTIFICATION_ID = 21
+        private const val KEY_DATE = "date"
+        /** Dzień w Rytmie trwa do 4:00, więc analiza uruchomiona po północy dotyczy poprzedniego dnia. */
+        private const val DAY_ENDS_AT_HOUR = 4L
+
+        /** Zaplanowany dzień, a bez niego (stare zlecenie): dzień liczony do 4:00. */
+        internal fun analysedDay(planned: String?, now: ZonedDateTime): LocalDate =
+            planned?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: now.minusHours(DAY_ENDS_AT_HOUR).toLocalDate()
 
         /** Planuje najbliższą wieczorną analizę. Wywoływać przy starcie aplikacji i po zmianie ustawień. */
         fun schedule(context: Context, replace: Boolean = false, afterRun: Boolean = false) {
@@ -63,7 +72,10 @@ class EveningWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             var next = now.toLocalDate().atStartOfDay(RytmTime.zone).plusMinutes(settings.eveningAtMin.toLong())
             // Tuż po wykonaniu zawsze kolejny dzień, nawet gdy zegar się przesunął.
             if (!next.isAfter(now.plusMinutes(if (afterRun) 60 else 0))) next = next.plusDays(1)
+            // Pora po północy (np. 0:30) dotyczy jeszcze poprzedniego dnia.
+            val day = next.minusHours(DAY_ENDS_AT_HOUR).toLocalDate()
             val request = OneTimeWorkRequestBuilder<EveningWorker>()
+                .setInputData(androidx.work.workDataOf(KEY_DATE to day.toString()))
                 .setInitialDelay(Duration.between(now, next).toMillis(), TimeUnit.MILLISECONDS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.NOT_REQUIRED).build())
                 .build()

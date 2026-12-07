@@ -55,6 +55,10 @@ class AiCoach(
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     val keys = AiKeyStore(context)
 
+    /** Pora wieczornej analizy przesunięta przy tym uruchomieniu: zaplanowane zlecenie trzeba wymienić. */
+    var eveningMoved = false
+        private set
+
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AiSettings> = _settings.asStateFlow()
 
@@ -332,9 +336,16 @@ class AiCoach(
 
     private fun costGuard() = CostGuard(usage, { _settings.value.monthlyBudgetUsd })
 
-    private fun loadSettings(): AiSettings =
-        prefs.getString(KEY_SETTINGS, null)?.let { runCatching { json.decodeFromString(AiSettings.serializer(), it) }.getOrNull() }
-            ?: AiSettings()
+    private fun loadSettings(): AiSettings {
+        val saved = prefs.getString(KEY_SETTINGS, null)?.let { runCatching { json.decodeFromString(AiSettings.serializer(), it) }.getOrNull() }
+            ?: return AiSettings()
+        // Jednorazowo: stare pory (21:30, 22:30, 23:30) wypadały przed końcem wieczornego spaceru i sportu, nowa domyślna to 23:50.
+        if (prefs.getBoolean(KEY_EVENING_MOVED, false)) return saved
+        val moved = if (saved.eveningAtMin in OLD_EVENING_TIMES) saved.copy(eveningAtMin = AiSettings().eveningAtMin) else saved
+        prefs.edit().putString(KEY_SETTINGS, json.encodeToString(AiSettings.serializer(), moved)).putBoolean(KEY_EVENING_MOVED, true).apply()
+        eveningMoved = moved != saved
+        return moved
+    }
 
     private fun loadReviews(): List<SavedEveningReview> =
         prefs.getString(KEY_REVIEWS, null)?.let {
@@ -352,6 +363,8 @@ class AiCoach(
         const val TAG = "RytmAi"
         const val PREFS = "ai"
         const val KEY_SETTINGS = "settings"
+        private const val KEY_EVENING_MOVED = "evening_moved_2350"
+        private val OLD_EVENING_TIMES = setOf(21 * 60 + 30, 22 * 60 + 30, 23 * 60 + 30)
         const val KEY_REVIEWS = "reviews"
         const val KEY_WEEKLY = "weekly"
         const val KEY_MORNING = "morning"
