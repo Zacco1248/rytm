@@ -31,7 +31,7 @@ class AdjustmentsTest {
         assertEquals(2530, small.kcal)
         assertEquals(177, small.proteinG) // 161 × 1,1: jak w Fitatu
         assertEquals(79, small.fatG)
-        assertEquals(278, small.carbsG)
+        assertEquals(279, small.carbsG) // 253 × 1111 / 1008 kcal z węgli
 
         val t = NutritionTargets().withTraining(400)
         assertEquals(2700, t.kcal)
