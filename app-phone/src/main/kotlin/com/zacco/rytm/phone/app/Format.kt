@@ -115,6 +115,7 @@ object Format {
         BodyArea.THIGHS -> "Uda"
         BodyArea.KNEES -> "Kolana"
         BodyArea.BACK -> "Plecy"
+        BodyArea.LOWER_BACK -> "Lędźwie"
         BodyArea.CALVES -> "Łydki"
         BodyArea.ANKLES -> "Kostki"
     }

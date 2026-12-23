@@ -3,7 +3,8 @@ package com.zacco.rytm.domain.model
 import java.time.Instant
 import java.time.LocalDate
 
-enum class BodyArea { SHOULDERS, CHEST, ARMS, ELBOW, ABS, BACK, THIGHS, KNEES, CALVES, ANKLES }
+/** Obszary z „co boli”. Zapisywane po nazwie, więc nowe wartości można dopisywać w dowolnym miejscu. */
+enum class BodyArea { SHOULDERS, CHEST, ARMS, ELBOW, ABS, BACK, LOWER_BACK, THIGHS, KNEES, CALVES, ANKLES }
 
 data class DailyCheckIn(
     val date: LocalDate,

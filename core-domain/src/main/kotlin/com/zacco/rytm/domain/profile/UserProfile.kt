@@ -25,6 +25,8 @@ data class UserProfile(
     /** Partie, na których osoba chce się skupić; sesje siłowe dostają na nie dodatkowe ćwiczenie. */
     val focus: Set<Muscle> = emptySet(),
     val mobility: MobilityPrefs = MobilityPrefs(),
+    /** „Dbam o lędźwie”: zestawy po meczu i wzmocnienie w planie ([com.zacco.rytm.domain.coach.BackCare]). */
+    val backCare: Boolean = false,
     /** Korekta celu kcal z pętli jedzenie–waga (już zawarta w [nutrition]). */
     val kcalAdjust: Int = 0,
     /** Ostatni przegląd celu kcal; null: jeszcze nie ma od czego liczyć. */

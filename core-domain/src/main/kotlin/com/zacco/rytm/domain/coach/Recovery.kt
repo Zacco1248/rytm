@@ -87,7 +87,7 @@ object Recovery {
         BodyArea.CHEST -> setOf(Muscle.CHEST)
         BodyArea.ARMS, BodyArea.ELBOW -> setOf(Muscle.BICEPS, Muscle.TRICEPS)
         BodyArea.ABS -> setOf(Muscle.ABS)
-        BodyArea.BACK -> setOf(Muscle.BACK)
+        BodyArea.BACK, BodyArea.LOWER_BACK -> setOf(Muscle.BACK)
         BodyArea.THIGHS -> setOf(Muscle.LEGS, Muscle.GLUTES)
         BodyArea.KNEES -> setOf(Muscle.LEGS)
         BodyArea.CALVES, BodyArea.ANKLES -> setOf(Muscle.CALVES, Muscle.LEGS)
@@ -127,6 +127,7 @@ object Recovery {
         BodyArea.ELBOW -> "łokieć"
         BodyArea.ABS -> "brzuch"
         BodyArea.BACK -> "plecy"
+        BodyArea.LOWER_BACK -> "lędźwie"
         BodyArea.THIGHS -> "uda"
         BodyArea.KNEES -> "kolana"
         BodyArea.CALVES -> "łydki"
