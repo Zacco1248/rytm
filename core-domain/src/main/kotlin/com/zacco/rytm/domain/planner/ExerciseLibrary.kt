@@ -1,5 +1,6 @@
 package com.zacco.rytm.domain.planner
 
+import com.zacco.rytm.domain.coach.BackCare
 import com.zacco.rytm.domain.exercise.ExerciseGuide
 import com.zacco.rytm.domain.exercise.Muscle
 import com.zacco.rytm.domain.model.DayKind
@@ -48,6 +49,8 @@ class ExerciseLibrary(
     private val goal: Goal = Goal.RECOMP,
     private val focus: Set<Muscle> = emptySet(),
     private val mobility: MobilityPrefs = MobilityPrefs(),
+    /** Opcja „Dbam o lędźwie”: wzmocnienie na początku sesji mobilności (zamiany w siłowych robi [BackCare.adjust]). */
+    private val backCare: Boolean = false,
 ) {
 
     /**
@@ -336,9 +339,16 @@ class ExerciseLibrary(
     /** Sesja mobilności: domyślne ćwiczenia bez wyłączonych w profilu, plus własne (2 serie po ok. 45 s). */
     private fun mobility(): StrengthWorkout {
         val off = mobility.off.map(ExerciseGuide::key).toSet()
-        val list = MOBILITY_DEFAULT.filter { ExerciseGuide.key(it.name) !in off } +
+        var list = MOBILITY_DEFAULT.filter { ExerciseGuide.key(it.name) !in off } +
             mobility.custom.filter { it.isNotBlank() }.map { ex(it.trim(), 2, 45..60, null, null, 0) }
-        return StrengthWorkout("Mobilność", list.ifEmpty { MOBILITY_DEFAULT })
+        if (list.isEmpty()) list = MOBILITY_DEFAULT
+        if (!backCare) return StrengthWorkout("Mobilność", list)
+        // Najpierw wzmocnienie lędźwi, potem reszta bez powtórzeń; „kot–krowa” zamienia się w sam koci grzbiet (bez łuku).
+        val care = BackCare.STRENGTHEN.map { ExerciseGuide.key(it.name) }.toSet()
+        val rest = list.filter { ExerciseGuide.key(it.name) !in care }.map { e ->
+            if (ExerciseGuide.key(e.name) == "kot–krowa") e.copy(name = "Koci grzbiet", note = "Bez wyginania pleców w dół.") else e
+        }
+        return StrengthWorkout("Mobilność + lędźwie", BackCare.STRENGTHEN.map { it.copy(sets = 2) } + rest)
     }
 
     /** Zamiennik przy niskim tygodniowym obciążeniu: obwód 4–5 rund, 40 s pracy / 20 s przerwy. */

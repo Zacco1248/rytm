@@ -374,6 +374,10 @@ fun RytmRoot(vm: CoachViewModel = viewModel()) {
                             vm.startPhoneWorkout()
                             workoutOpen = true
                         },
+                        onExtraWorkout = { w ->
+                            vm.startPhoneWorkout(w)
+                            workoutOpen = true
+                        },
                         morning = morningNotes.firstOrNull { it.date == s.today.date.toString() }?.note,
                         onCoach = { chatOpen = true },
                         onResetPlan = vm::resetTodayPlan,
