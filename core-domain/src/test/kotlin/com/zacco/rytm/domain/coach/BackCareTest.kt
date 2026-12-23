@@ -35,9 +35,11 @@ class BackCareTest {
     fun strengthSessionSwapsCrunchesAndAddsCore() {
         val lib = ExerciseLibrary(Equipment(kind = EquipmentKind.DUMBBELLS))
         val w = lib.workoutFor(PlannedDay(monday, DayKind.STRENGTH, "Siła", Intensity.MODERATE, StrengthFocus.FULL_BODY))!!
-        assertTrue("brzuszki" in w.exercises.map { ExerciseGuide.key(it.name) })
+        // Zależnie od bloku: brzuszki albo odwrotne brzuszki.
+        val crunch = setOf("brzuszki", "odwrotne brzuszki")
+        assertTrue(w.exercises.any { ExerciseGuide.key(it.name) in crunch })
         val out = BackCare.adjust(w.exercises).map { ExerciseGuide.key(it.name) }
-        assertTrue("brzuszki" !in out)
+        assertTrue(out.none { it in crunch })
         assertTrue("mcgill curl-up" in out)
         // Dwa ćwiczenia wzmacniające dołożone na koniec, bez dubli.
         assertEquals(w.exercises.size + 2, out.size)

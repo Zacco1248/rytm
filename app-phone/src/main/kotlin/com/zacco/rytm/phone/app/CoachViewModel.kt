@@ -323,7 +323,7 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
                 WorkoutLog(
                     id = id,
                     title = workout.name,
-                    type = if (extra != null) com.zacco.rytm.domain.model.ActivityType.MOBILITY else WatchBridge.workoutType(today.plan),
+                    type = WatchBridge.workoutType(today.plan),
                     start = end.minus(Duration.ofMinutes(durationMin.toLong())),
                     end = end,
                     sets = entries.map { SetLog(id, it.exercise, it.setIndex, it.reps, it.weightKg, null, date) },
@@ -351,7 +351,7 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
             com.zacco.rytm.domain.workout.WorkoutRun.start(
                 id = "phone-" + java.util.UUID.randomUUID(),
                 workout = workout,
-                type = WatchBridge.workoutType(today.plan),
+                type = if (extra != null) com.zacco.rytm.domain.model.ActivityType.MOBILITY else WatchBridge.workoutType(today.plan),
                 stepKg = step,
                 nowMs = System.currentTimeMillis(),
                 maxKg = eq?.maxKg,
