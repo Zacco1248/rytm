@@ -25,6 +25,7 @@ object EveningPrompt {
         - Uwzględnij cel (goal, goalNote): przy rekompozycji i redukcji liczy się białko i utrzymanie siły, przy masie nadwyżka kcal, przy wytrzymałości regeneracja.
         - strengthToday to serie z treningu siłowego; gdy są, pochwal konkretny postęp albo powiedz, co jutro odpuścić.
         - dayOff = true to świadomie wolny dzień: bez wyrzutów.
+        - running to biegi z dziś i program do 5 km (krok liczony zaliczonymi biegami, nie tygodniami). Gdy był bieg, skomentuj ocenę, tętno i RPE; zapowiedz następny krok. Ból po biegu: odpuszczenie i wersja z marszem.
     """.trimIndent()
 
     fun user(input: EveningInput): String = "Dane dnia:\n" + json.encodeToString(EveningInput.serializer(), input)

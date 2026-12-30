@@ -44,7 +44,8 @@ class CoachEngine(
     fun today(data: CoachData): TodaySnapshot {
         val load = load(data)
         val readiness = readiness(data, load)
-        val context = context(data, readiness, load)
+        val run = run(data, readiness)
+        val context = context(data, readiness, load, run)
         val deload = Recovery.deload(data.today, load, data.activities, data.profile.planner.planStart)
         val plan = planned(data, plannerFor(data).planDay(data.today, context), deload)
         val tomorrow = planned(data, plannerFor(data).planDay(data.today.plusDays(1), context), deload)
@@ -91,8 +92,48 @@ class CoachEngine(
             deload = deload,
             estimatedKcalIds = data.activities.filter { it.localDate() == data.today && it.kcal == null && it.durationMin > 0 }.map { it.id }.toSet(),
             backCare = backCareToday(data, plan),
+            run = run,
         )
     }
+
+    /**
+     * Trener biegania: krok programu z historii biegów (Rytm i Samsung Health), progi tętna i wydolność.
+     * Null, gdy bieganie nie jest wybrane w profilu i nie było jeszcze biegów z Rytmem.
+     */
+    fun run(data: CoachData, readiness: Readiness?): RunToday? {
+        val inPlan = com.zacco.rytm.domain.planner.CardioKind.RUN in data.profile.planner.cardioKinds
+        if (!inPlan && data.runs.isEmpty()) return null
+        val rest = runRestingHr(data)
+        val zones = com.zacco.rytm.domain.run.RunZones.of(data.profile.maxHr, rest)
+        val external = data.activities.filter { com.zacco.rytm.domain.run.RunProgression.isExternalRun(it) }
+        val ctx = com.zacco.rytm.domain.run.RunDayContext(
+            today = data.today,
+            readiness = readiness?.level,
+            sore = data.checkIns.firstOrNull { it.date == data.today }?.soreAreas.orEmpty(),
+            matchYesterday = matchBefore(data, data.today),
+            backCare = data.profile.backCare,
+        )
+        // RPE wpisane później (zegarek „oceń trening”, telefon) trafia na aktywność, więc bierzemy je stamtąd.
+        val rpeById = data.activities.associate { it.id to it.rpe }
+        val runs = data.runs.map { r -> if (r.rpe == null) r.copy(rpe = rpeById[r.id]) else r }
+        val distances = data.runDistances + external.mapNotNull { a -> a.distanceM?.let { a.id to it } }
+        val progress = com.zacco.rytm.domain.run.RunProgression.progress(runs, external, distances, ctx, zones)
+        val last = progress.lastRun?.takeIf { !it.external }
+        val previous = runs.filter { last != null && it.startedAtMs < last.startedAtMs && !it.external }.maxByOrNull { it.startedAtMs }
+        return RunToday(
+            progress = progress,
+            zones = zones,
+            vo2max = com.zacco.rytm.domain.run.RunScoring.vo2Max(data.vo2max, runs, data.profile.maxHr, rest),
+            lastScore = last?.let { com.zacco.rytm.domain.run.RunScoring.score(it) },
+            lastInsights = last?.let { com.zacco.rytm.domain.run.RunScoring.insights(it, previous) }.orEmpty(),
+            inPlan = inPlan,
+            treadmill = data.profile.planner.treadmill,
+        )
+    }
+
+    /** Tętno spoczynkowe do stref biegu: mediana z ostatnich 14 dni (noc, a gdy brak, dzień). */
+    private fun runRestingHr(data: CoachData): Int? =
+        restingHrHistory(data).sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
 
     /** Plan z reguł z progresją, a gdy dzień zmieniono w rozmowie z trenerem: wersja z rozmowy (już z ciężarami). */
     private fun planned(data: CoachData, day: PlannedDay, deload: Deload?): PlannedDay {
@@ -253,7 +294,7 @@ class CoachEngine(
         return ReadinessCalculator.compute(input, readinessConfig)
     }
 
-    private fun context(data: CoachData, readiness: Readiness, load: LoadSummary) = PlanningContext(
+    private fun context(data: CoachData, readiness: Readiness, load: LoadSummary, run: RunToday? = run(data, readiness)) = PlanningContext(
         today = data.today,
         readiness = readiness,
         load = load,
@@ -261,6 +302,7 @@ class CoachEngine(
         cancelled = data.cancelled,
         daysOff = data.dayNotes.filter { it.dayOff }.map { it.date }.toSet(),
         hardSessions = com.zacco.rytm.domain.planner.HardSessions.find(data.activities, data.today, hrProfile(data)),
+        run = run?.takeIf { it.inPlan }?.progress,
     )
 
     /**

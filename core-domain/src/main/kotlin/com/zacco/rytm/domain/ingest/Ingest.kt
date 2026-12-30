@@ -79,6 +79,7 @@ object Ingest {
                     kcal = k.kcal ?: a.kcal,
                     notes = k.notes ?: a.notes,
                     loadedAreas = k.loadedAreas.ifEmpty { a.loadedAreas },
+                    distanceM = k.distanceM ?: a.distanceM,
                 )
             }
         }

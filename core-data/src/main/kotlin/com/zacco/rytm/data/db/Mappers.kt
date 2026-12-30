@@ -13,7 +13,7 @@ import java.time.Instant
 
 fun ActivityEntity.toDomain() = Activity(
     id = id, type = type, start = start, durationMin = durationMin, rpe = rpe, avgHr = avgHr, kcal = kcal,
-    source = source, notes = notes ?: title, loadedAreas = loadedAreas,
+    source = source, notes = notes ?: title, loadedAreas = loadedAreas, distanceM = distanceM,
 )
 
 /** Źródło do deduplikacji: wpisy ręczne mają pierwszeństwo przed wszystkim z Health Connect. */
@@ -22,10 +22,10 @@ fun ActivityEntity.originForDedup(): String = if (source == Source.MANUAL) "com.
 fun Activity.toEntity(origin: String?, title: String? = null) = ActivityEntity(
     id = id, type = type, start = start, date = start.atZone(RytmTime.zone).toLocalDate(), durationMin = durationMin,
     rpe = rpe, avgHr = avgHr, kcal = kcal, source = source, origin = origin, title = title, notes = notes,
-    loadedAreas = loadedAreas,
+    loadedAreas = loadedAreas, distanceM = distanceM,
 )
 
-fun DailyMetricsEntity.toDomain() = DailyMetrics(date, sleepMin, sleepStart, sleepEnd, nightRestingHr, steps, totalKcal, dayRestingHr, sleepManual)
+fun DailyMetricsEntity.toDomain() = DailyMetrics(date, sleepMin, sleepStart, sleepEnd, nightRestingHr, steps, totalKcal, dayRestingHr, sleepManual, vo2max)
 
 fun NutritionDayEntity.toDomain() = NutritionDay(date, kcal, proteinG, fatG, carbsG, manual)
 

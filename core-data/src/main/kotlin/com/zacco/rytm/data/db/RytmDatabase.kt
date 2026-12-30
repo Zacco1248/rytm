@@ -21,8 +21,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkoutSetEntity::class,
         LlmUsageEntity::class,
         SyncStateEntity::class,
+        RunLogEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -38,11 +39,12 @@ abstract class RytmDatabase : RoomDatabase() {
     abstract fun workoutSets(): WorkoutSetDao
     abstract fun llmUsage(): LlmUsageDao
     abstract fun syncState(): SyncStateDao
+    abstract fun runs(): RunLogDao
 
     companion object {
         fun create(context: Context): RytmDatabase =
             Room.databaseBuilder(context.applicationContext, RytmDatabase::class.java, "rytm.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
 
         /** Ręczne wpisy (check-in, żywienie, ważenia) muszą przetrwać aktualizację, więc migracja zamiast czyszczenia bazy. */
@@ -75,6 +77,21 @@ abstract class RytmDatabase : RoomDatabase() {
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `daily_metrics` ADD COLUMN `sleepManual` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** Trener biegania: biegi z zegarka, dystans aktywności i VO2max z Health Connect. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `activity` ADD COLUMN `distanceM` REAL")
+                db.execSQL("ALTER TABLE `daily_metrics` ADD COLUMN `vo2max` REAL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `run_log` (`id` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                        "`startedAt` INTEGER NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_run_log_date` ON `run_log` (`date`)")
+                // Dystans i VO2max dochodzą przy imporcie, więc pełny import ponownie (ręczne wpisy zostają).
+                db.execSQL("DELETE FROM `sync_state` WHERE `key` = 'hc_changes_token'")
             }
         }
     }

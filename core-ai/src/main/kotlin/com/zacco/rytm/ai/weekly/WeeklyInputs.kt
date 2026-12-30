@@ -123,6 +123,7 @@ object WeeklyInputs {
                 val p = com.zacco.rytm.domain.goals.Goals.progress(g, weekEnd, data.weighIns, data.sets, data.activities)
                 "${g.title}: ${(p.share * 100).roundToInt()}%. ${p.note}"
             },
+            running = snaps.last().run?.aiLines(data.runs.filter { it.date in dates.first()..weekEnd }).orEmpty(),
         )
     }
 }

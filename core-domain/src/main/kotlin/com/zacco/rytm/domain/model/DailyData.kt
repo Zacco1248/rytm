@@ -35,6 +35,8 @@ data class DailyMetrics(
     val dayRestingHr: Int? = null,
     /** Sen wpisany ręcznie, bo zegarek go nie zarejestrował. */
     val sleepManual: Boolean = false,
+    /** VO2max z Samsung Health (Health Connect), jeśli zegarek go zapisał tego dnia. */
+    val vo2max: Double? = null,
 )
 
 data class NutritionDay(val date: LocalDate, val kcal: Int, val proteinG: Double, val fatG: Double, val carbsG: Double, val manual: Boolean = false)

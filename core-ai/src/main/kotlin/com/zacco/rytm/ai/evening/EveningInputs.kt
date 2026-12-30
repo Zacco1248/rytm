@@ -44,6 +44,7 @@ object EveningInputs {
             strengthToday = strength,
             dayOff = today.dayOff,
             alcoholDrinksToday = today.alcoholToday,
+            running = today.run?.aiLines(data.runs.filter { it.date == data.today }).orEmpty(),
         )
     }
 

@@ -52,6 +52,7 @@ class CoachRepository(
         val lastSync = db.syncState().observe(HealthConnectSync.KEY_LAST_SYNC)
         val dayNotes = db.dayNotes().observe(from, to)
         val sets = db.workoutSets().observe(today.minusDays(maxOf(SETS_LOOKBACK_DAYS, lookbackDays)), today)
+        val runs = db.runs().observe(today.minusDays(RUNS_LOOKBACK_DAYS), today)
 
         val part1 = combine(activities, metrics, checkIns, nutrition) { a, m, c, n ->
             CoachData(
@@ -72,7 +73,14 @@ class CoachRepository(
         }
         val overrideFlow = overrides?.let { o -> combine(o.all, o.weekPlans) { a, b -> a to b } }
             ?: kotlinx.coroutines.flow.flowOf(emptyList<com.zacco.rytm.domain.coach.DayOverride>() to emptyList())
-        return combine(part2, dayNotes, profiles.profile, sets, overrideFlow) { base, notes, profile, s, o ->
+        val part3 = combine(part2, runs) { base, r ->
+            base.copy(
+                runs = r.mapNotNull { com.zacco.rytm.domain.run.RunLog.decode(it.json) },
+                // Ostatni VO2max z Samsung Health z 30 dni.
+                vo2max = base.metrics.filter { it.date >= today.minusDays(30) }.lastOrNull { it.vo2max != null }?.vo2max,
+            )
+        }
+        return combine(part3, dayNotes, profiles.profile, sets, overrideFlow) { base, notes, profile, s, o ->
             // Bez profilu (przed kreatorem) silnik liczy na wartościach domyślnych; ekran i tak pokazuje kreator.
             val p = profile ?: PersonalProfile()
             base.copy(
@@ -198,7 +206,34 @@ class CoachRepository(
         )
     }
 
+    /**
+     * Bieg z trenerem: pełny wynik do programu i aktywność (obciążenie, kcal, regeneracja). Ten sam id nadpisuje,
+     * a Samsung Health nagrany równolegle odpada przy deduplikacji, bo Rytm ma pierwszeństwo.
+     */
+    suspend fun saveRun(log: com.zacco.rytm.domain.run.RunLog) {
+        val old = db.activities().get(log.id)
+        val title = "Bieg z Rytmem · krok ${log.step}"
+        val activity = com.zacco.rytm.domain.model.Activity(
+            id = log.id,
+            type = ActivityType.CARDIO,
+            start = Instant.ofEpochMilli(log.startedAtMs),
+            durationMin = log.durationMin,
+            rpe = log.rpe ?: old?.rpe,
+            avgHr = log.avgHr,
+            kcal = log.kcal,
+            source = Source.WATCH_APP,
+            notes = title,
+            distanceM = log.distanceM,
+        )
+        db.activities().upsert(activity.toEntity(origin = OWN_ORIGIN, title = title))
+        val rated = if (log.rpe == null && old?.rpe != null) log.copy(rpe = old.rpe) else log
+        db.runs().upsert(
+            com.zacco.rytm.data.db.RunLogEntity(rated.id, rated.date, rated.startedAtMs, com.zacco.rytm.domain.run.RunLog.encode(rated)),
+        )
+    }
+
     suspend fun deleteWorkout(id: String) {
+        db.runs().delete(id)
         db.workoutSets().deleteFor(id)
         db.activities().delete(id)
     }
@@ -207,5 +242,6 @@ class CoachRepository(
         const val OWN_ORIGIN = "com.zacco.rytm"
         const val SETS_LOOKBACK_DAYS = 120L
         const val LOOKBACK_DAYS = 42L
+        const val RUNS_LOOKBACK_DAYS = 180L
     }
 }

@@ -65,6 +65,8 @@ data class TodaySnapshot(
     val estimatedKcalIds: Set<String> = emptySet(),
     /** Krótki zestaw na lędźwie na dziś (po meczu, przy bólu albo wzmocnienie); null: nic. */
     val backCare: com.zacco.rytm.domain.model.StrengthWorkout? = null,
+    /** Trener biegania: kolejny krok, ostatni bieg i wydolność (null, gdy bieganie nie jest wybrane i nie było biegów). */
+    val run: RunToday? = null,
     /** Plan dnia zmieniony w rozmowie z trenerem. */
     val planChanged: Boolean = false,
     /** Ten tydzień lżej (deload) i dlaczego. */
@@ -174,3 +176,27 @@ enum class Macro { KCAL, PROTEIN, FAT, CARBS }
 
 /** TOO_FAST = za szybko w dół, TOO_FAST_UP = za szybko w górę (masa), STALLED = stoi, choć cel wymaga zmiany. */
 enum class WeightPace { UNKNOWN, TOO_FAST, OK, GAINING, STALLED, TOO_FAST_UP }
+
+/** Trener biegania na ekran „Dziś” i zegarek. */
+data class RunToday(
+    val progress: com.zacco.rytm.domain.run.RunProgress,
+    val zones: com.zacco.rytm.domain.run.RunZones,
+    val vo2max: com.zacco.rytm.domain.run.Vo2Max?,
+    val lastScore: com.zacco.rytm.domain.run.RunScore?,
+    val lastInsights: List<String>,
+    /** Bieganie wybrane w profilu, więc biegi są w planie tygodnia. */
+    val inPlan: Boolean,
+    /** Domyślnie bieżnia (z profilu). */
+    val treadmill: Boolean,
+) {
+    /** Linie dla trenera AI: biegi z [runs] i stan programu. */
+    fun aiLines(runs: List<com.zacco.rytm.domain.run.RunLog>): List<String> = buildList {
+        runs.forEach { add(com.zacco.rytm.domain.run.RunScoring.summary(it)) }
+        val p = progress
+        add(
+            "Program do 5 km: krok ${p.step}/${com.zacco.rytm.domain.run.RunProgram.totalSteps}, następny bieg „${p.suggested.title}”" +
+                (if (p.goalReached) ", 5 km już przebiegnięte" else "") + ". " + p.reasons.take(2).joinToString(" "),
+        )
+        vo2max?.let { add("VO2max ${it.value} (${if (it.source == com.zacco.rytm.domain.run.MetricSource.SAMSUNG) "Samsung Health" else "szacunek Rytmu"}).") }
+    }
+}

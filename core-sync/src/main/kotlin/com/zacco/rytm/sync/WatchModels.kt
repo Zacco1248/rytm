@@ -30,6 +30,8 @@ data class WatchSnapshot(
     val workout: WatchWorkout? = null,
     /** Skrót wieczornej analizy (rekomendacja na jutro), gdy już jest. */
     val evening: String? = null,
+    /** Trener biegania: kolejny krok programu (JSON RunWatchPlan z core-domain); null, gdy bieganie wyłączone. */
+    val run: String? = null,
 )
 
 @Serializable
@@ -131,6 +133,16 @@ sealed interface WatchEvent {
         val avgHr: Int? = null,
         val kcal: Int? = null,
         val sets: List<WatchSet> = emptyList(),
+    ) : WatchEvent
+
+    /** Bieg z trenerem: pełny wynik jako JSON RunLog z core-domain (odcinki, tętno, ocena, ból). */
+    @Serializable
+    @SerialName("run")
+    data class RunDone(
+        override val date: String,
+        /** Stały id biegu: ponowne wysłanie nadpisuje zamiast dublować. */
+        val id: String,
+        val json: String,
     ) : WatchEvent
 }
 

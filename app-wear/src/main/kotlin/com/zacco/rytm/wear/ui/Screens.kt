@@ -32,8 +32,12 @@ fun HomeScreen(
     /** Tytuł trwającego treningu, jeśli jest. */
     workoutRunning: String? = null,
     onWorkout: () -> Unit = {},
+    /** Tytuł trwającego biegu, jeśli jest. */
+    runRunning: String? = null,
+    onRun: () -> Unit = {},
 ) {
     ScreenColumn {
+        if (runRunning != null) WideButton("Wróć do biegu", onRun, secondary = runRunning)
         if (workoutRunning != null) WideButton("Wróć do treningu", onWorkout, secondary = workoutRunning)
         if (s == null) {
             Title("Rytm")
@@ -58,10 +62,20 @@ fun HomeScreen(
                         tonal = w.doneToday,
                     )
                 }
+                val runPlan = com.zacco.rytm.domain.run.RunWatchPlan.decode(s.run)
+                if (runPlan != null && runRunning == null) {
+                    val p = runPlan.plan(runPlan.suggestedMode)
+                    // Bieg na górze w dni z biegiem w planie; w inne dni niżej, bo i tak można pobiec.
+                    val planned = s.planTitle.startsWith("Bieg")
+                    WideButton("Bieg z trenerem", onRun, secondary = "krok ${runPlan.step}: ${p.title}", tonal = !planned)
+                }
                 if (!s.checkInDone) WideButton("Check-in", onCheckIn)
                 s.toRate.forEach { a -> WideButton("Oceń: ${a.title}", { onRate(a) }, secondary = Labels.minutes(a.durationMin), tonal = true) }
                 WideButton("Nawyki", onHabits, secondary = "${s.habits.count { it.done }}/${s.habits.size} zrobione", tonal = true)
             }
+        }
+        if (runRunning == null && (s == null || com.zacco.rytm.domain.run.RunWatchPlan.decode(s.run) == null)) {
+            WideButton("Bieg z trenerem", onRun, secondary = "krok 1 programu do 5 km", tonal = true)
         }
         WideButton("Inna aktywność", onOther, secondary = "remont, rower, ogród…", tonal = true)
         if (s != null && s.checkInDone && !WatchStore.isStale(s)) WideButton("Popraw check-in", onCheckIn, tonal = true)
