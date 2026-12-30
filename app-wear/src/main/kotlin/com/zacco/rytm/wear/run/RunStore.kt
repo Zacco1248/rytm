@@ -50,6 +50,7 @@ object RunStore {
     private const val PREFS = "run"
     private const val KEY_STATE = "state"
     private const val KEY_SETTINGS = "settings"
+    private const val KEY_HS = "hs-run"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val state = MutableStateFlow<RunState?>(null)
@@ -70,8 +71,25 @@ object RunStore {
 
     fun live(): StateFlow<LiveRun> = live.asStateFlow()
 
+    /** Licznik paczek z Health Services (po restarcie: czy trening w Health Services nadal trwa). */
+    @Volatile var updates = 0L
+        private set
+
     fun updateLive(change: (LiveRun) -> LiveRun) {
         live.value = change(live.value)
+    }
+
+    fun onHsUpdate(change: (LiveRun) -> LiveRun) {
+        updates++
+        updateLive(change)
+    }
+
+    /** Id biegu, dla którego wystartował trening w Health Services. */
+    fun hsStartedFor(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_HS, null)
+
+    fun markHsStarted(context: Context, id: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_HS, id).apply()
     }
 
     /** Komunikaty do odegrania; usługa je zabiera i czyści. */
@@ -139,7 +157,7 @@ object RunStore {
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_STATE).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_STATE).remove(KEY_HS).apply()
         state.value = null
         cues.value = emptyList()
         live.value = LiveRun(voiceReady = live.value.voiceReady)

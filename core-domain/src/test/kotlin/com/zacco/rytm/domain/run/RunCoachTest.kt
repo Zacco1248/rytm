@@ -197,6 +197,17 @@ class RunCoachTest {
     }
 
     @Test
+    fun distanceContinuesAfterHealthServicesCounterRestarts() {
+        val sim = sim(1, RunMode.INTERVALS)
+        sim.run(100, { 120 }, mps = 2.0)
+        val before = sim.state.distanceM
+        assertTrue(before > 50)
+        sim.dist = 0.0 // nowy trening w Health Services po restarcie procesu
+        sim.run(10, { 120 }, mps = 2.0)
+        assertTrue(sim.state.distanceM > before, "${sim.state.distanceM} > $before")
+    }
+
+    @Test
     fun stateSurvivesJsonRoundTrip() {
         val sim = sim(3, RunMode.CONTINUOUS)
         sim.run(400, { 150 })

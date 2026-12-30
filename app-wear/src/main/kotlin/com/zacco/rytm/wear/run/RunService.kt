@@ -22,14 +22,12 @@ import androidx.health.services.client.data.DataType
 import androidx.health.services.client.data.DeltaDataType
 import androidx.health.services.client.data.ExerciseConfig
 import androidx.health.services.client.data.ExerciseLapSummary
-import androidx.health.services.client.data.ExerciseTrackedStatus
 import androidx.health.services.client.data.ExerciseType
 import androidx.health.services.client.data.ExerciseUpdate
 import androidx.health.services.client.data.LocationAvailability
 import androidx.health.services.client.data.WarmUpConfig
 import androidx.health.services.client.endExercise
 import androidx.health.services.client.getCapabilities
-import androidx.health.services.client.getCurrentExerciseInfo
 import androidx.health.services.client.pauseExercise
 import androidx.health.services.client.prepareExercise
 import androidx.health.services.client.resumeExercise
@@ -74,7 +72,7 @@ class RunService : Service() {
             val kcal = m.getData(DataType.CALORIES_TOTAL)?.total?.roundToInt()
             val cadence = m.getData(DataType.STEPS_PER_MINUTE).lastOrNull()?.value?.toInt()
             val paused = update.exerciseStateInfo.state.isPaused
-            RunStore.updateLive { l ->
+            RunStore.onHsUpdate { l ->
                 l.copy(
                     hr = hr ?: l.hr,
                     speedMps = speed ?: l.speedMps,
@@ -205,10 +203,14 @@ class RunService : Service() {
         runCatching {
             val client = HealthServices.getClient(this).exerciseClient
             client.setUpdateCallback(callback)
-            // Po restarcie procesu nasz trening w Health Services nadal trwa: tylko podpinamy się z powrotem.
-            val info = client.getCurrentExerciseInfo()
-            if (info.exerciseTrackedStatus == ExerciseTrackedStatus.OWNED_EXERCISE_IN_PROGRESS) return
             val run = RunStore.current(this) ?: return
+            // Po restarcie procesu nasz trening w Health Services zwykle nadal trwa: podpinamy się i czekamy na dane.
+            // Gdy przez chwilę nic nie przychodzi, trening wystartujemy od nowa (dystans liczy się przyrostami, więc się nie zeruje).
+            if (RunStore.hsStartedFor(this) == run.id) {
+                val before = RunStore.updates
+                delay(RESUME_WAIT_MS)
+                if (RunStore.updates != before) return
+            }
             val outdoor = run.settings.place == RunPlace.OUTDOOR
             val type = exerciseTypeSupported(exerciseType(outdoor))
             val caps = client.getCapabilities().getExerciseTypeCapabilities(type)
@@ -223,6 +225,7 @@ class RunService : Service() {
                     .setIsGpsEnabled(gps)
                     .build(),
             )
+            RunStore.markHsStarted(this, run.id)
             if (!gps) RunStore.updateLive { it.copy(gps = GpsStatus.OFF) }
         }.onFailure { Log.w(TAG, "Health Services: nie wystartował bieg", it) }
     }
@@ -280,6 +283,7 @@ class RunService : Service() {
         const val ACTION_STOP = "com.zacco.rytm.wear.run.STOP"
         const val ACTION_PREPARE = "com.zacco.rytm.wear.run.PREPARE"
         const val EXTRA_OUTDOOR = "outdoor"
+        private const val RESUME_WAIT_MS = 8_000L
 
         fun start(context: Context) {
             runCatching { context.startForegroundService(Intent(context, RunService::class.java)) }

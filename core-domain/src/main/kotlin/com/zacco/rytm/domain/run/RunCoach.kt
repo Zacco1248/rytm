@@ -161,7 +161,8 @@ object RunCoach {
 
         // Dystans: przyrost przypisany do bieżącego odcinka.
         val dDist = if (distanceM != null && state.lastDistanceM != null) (distanceM - state.lastDistanceM).coerceAtLeast(0.0) else 0.0
-        if (distanceM != null) s = s.copy(lastDistanceM = distanceM, distanceM = maxOf(s.distanceM, distanceM))
+        // Dystans sumujemy przyrostami: po restarcie treningu w Health Services licznik zaczyna od zera.
+        if (distanceM != null) s = s.copy(lastDistanceM = distanceM, distanceM = s.distanceM + dDist)
         val seg = s.segment ?: return finish(s, nowMs, cues) to cues
         val inBody = seg.kind == SegmentKind.RUN || seg.kind == SegmentKind.WALK
         if (inBody) s = s.copy(bodyDistanceM = s.bodyDistanceM + dDist)
