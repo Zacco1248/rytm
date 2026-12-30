@@ -88,6 +88,8 @@ data class PersonalProfile(
     val mobilityOff: List<String> = emptyList(),
     /** Własne ćwiczenia mobilności, np. „Gołąb (pigeon) na stronę”. */
     val mobilityCustom: List<String> = emptyList(),
+    /** Dbam o lędźwie (ból po sporcie, siedząca praca): zestaw po meczu i wzmocnienie w planie. */
+    val backCare: Boolean = false,
     /** Tętno maksymalne z testu; bez niego szacunek z wieku. */
     val maxHr: Int? = null,
     /** Hantle w domu; null: stary profil, wtedy z [equipment]. */
@@ -152,6 +154,7 @@ data class PersonalProfile(
         name = name,
         focus = focus.toSet(),
         mobility = MobilityPrefs(mobilityOff, mobilityCustom),
+        backCare = backCare,
     )
 
     fun habits(): List<Habit> = habitList?.map { it.toHabit(stepsTarget) } ?: DefaultHabits.withSteps(stepsTarget)

@@ -39,7 +39,7 @@ class CoachEngine(
 ) {
     /** Plan i ćwiczenia z profilu osoby (stałe sporty, dni siły, sprzęt, cel). */
     private fun plannerFor(data: CoachData) =
-        WeekPlanner(data.profile.planner, ExerciseLibrary(data.profile.equipment, data.profile.goal, data.profile.focus, data.profile.mobility))
+        WeekPlanner(data.profile.planner, ExerciseLibrary(data.profile.equipment, data.profile.goal, data.profile.focus, data.profile.mobility, data.profile.backCare))
 
     fun today(data: CoachData): TodaySnapshot {
         val load = load(data)
@@ -90,6 +90,7 @@ class CoachEngine(
             planChanged = data.overrides.any { it.date == data.today.toString() },
             deload = deload,
             estimatedKcalIds = data.activities.filter { it.localDate() == data.today && it.kcal == null && it.durationMin > 0 }.map { it.id }.toSet(),
+            backCare = backCareToday(data, plan),
         )
     }
 
@@ -103,7 +104,24 @@ class CoachEngine(
             d = Recovery.applyDeload(d, deload, data.profile.equipment.stepKg)
         }
         val sore = data.checkIns.firstOrNull { it.date == day.date }?.soreAreas.orEmpty()
+        if (data.profile.backCare && d.kind == DayKind.STRENGTH) {
+            d.workout?.let { w -> d = d.copy(workout = w.copy(exercises = BackCare.adjust(w.exercises))) }
+        }
+        d = BackCare.annotate(d, data.profile.backCare, sore, matchBefore(data, day.date))
         return Recovery.avoidSore(d, sore)
+    }
+
+    /** Czy dzień wcześniej był mecz: z zegarka albo ze stałego sportu w profilu (zegarek nie zawsze rozpozna grę). */
+    private fun matchBefore(data: CoachData, date: LocalDate): Boolean {
+        val y = date.minusDays(1)
+        return data.profile.planner.fixedSports.containsKey(y.dayOfWeek) ||
+            data.activities.any { it.localDate() == y && it.isMatch }
+    }
+
+    /** Zestaw na lędźwie do pokazania na ekranie „Dziś” (null: nic). */
+    fun backCareToday(data: CoachData, plan: PlannedDay): com.zacco.rytm.domain.model.StrengthWorkout? {
+        val sore = data.checkIns.firstOrNull { it.date == data.today }?.soreAreas.orEmpty()
+        return BackCare.suggestion(data.profile.backCare, plan, sore, matchBefore(data, data.today))
     }
 
     private fun goalProgress(data: CoachData) =

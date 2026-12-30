@@ -72,6 +72,8 @@ data class ChatContext(
     val weightStepKg: Double,
     val sessionMinutes: Int,
     val focus: List<String>,
+    /** Osoba dba o lędźwie: bez brzuszków, supermana i mocnego odchylania; po meczu rozluźnienie. */
+    val backCare: Boolean = false,
     val readiness: Int,
     val readinessLevel: String,
     val flags: List<String>,
@@ -124,6 +126,7 @@ data class ChatContext(
                 weightStepKg = eq.stepKg,
                 sessionMinutes = eq.sessionMinutes,
                 focus = data.profile.focus.map { it.name },
+                backCare = data.profile.backCare,
                 readiness = s.readiness.score,
                 readinessLevel = s.readiness.level.name,
                 flags = s.readiness.flags.map { it.name },
@@ -311,6 +314,7 @@ class CoachChatService(private val llm: CoachLlm, private val costGuard: CostGua
             - Ćwiczenia wybieraj z knownExercises (dokładna nazwa bez nawiasu z partiami), dopasowane do sprzętu. Hantle: nie przekraczaj dumbbellSingleMaxKg; ćwiczenia na dwa hantle do dumbbellPairMaxKg.
             - Ciężary bierz z today.exercises i recentStrength; przy bólu lub zmęczeniu lżej. Mniej czasu: mniej ćwiczeń i serii, krótsze przerwy (ok. 3 min na ćwiczenie z przerwami).
             - Przy bólu omijaj obciążanie bolącej partii; przy ostrym bólu, drętwieniu albo urazie zaproponuj odpoczynek i konsultację z lekarzem lub fizjoterapeutą.
+            - backCare = true albo LOWER_BACK w sore: zamiast brzuszków i supermana dead bug, deska, bird dog, most biodrowy bez przeprostu; bez mocnego odchylania w tył (kobra), a po meczu rozluźnienie (kolana do klatki, koci grzbiet, zginacze bioder z podwiniętą miednicą).
             - RESET_TODAY: osoba chce wrócić do planu z reguł (todayChanged = true).
             - NONE: zwykła odpowiedź bez zmiany planu (wtedy pozostałe pola change = null).
             Gdy zmieniasz plan, w reply napisz krótko, co zmieniasz. Gdy dziś jest zaplanowany sport (mecz, stały trening drużyny), nie zastępuj go innym treningiem: sport ma pierwszeństwo, możesz najwyżej doradzić rozgrzewkę albo lżejszy dzień obok. Nie zmieniaj innych dni; o stałych ustawieniach (dni treningów, sprzęt) powiedz, że zmienia się je w Profilu.

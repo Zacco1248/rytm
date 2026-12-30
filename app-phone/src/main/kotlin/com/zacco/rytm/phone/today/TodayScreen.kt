@@ -99,6 +99,8 @@ fun TodayScreen(
     onOpenPlan: () -> Unit,
     phoneRunActive: Boolean = false,
     onPhoneWorkout: () -> Unit = {},
+    /** Start dodatkowego zestawu (na lędźwie) prowadzonego na telefonie. */
+    onExtraWorkout: (com.zacco.rytm.domain.model.StrengthWorkout) -> Unit = {},
     morning: MorningNote? = null,
     onCoach: () -> Unit = {},
     onResetPlan: () -> Unit = {},
@@ -118,6 +120,7 @@ fun TodayScreen(
     sync.error?.let { RytmCard { SmallText(it, color = Rytm.colors.bad) } }
 
     PlanCard(s, morning, onReadiness, onCheckIn, onOpenPlan, phoneRunActive, onPhoneWorkout, onCoach, onResetPlan)
+    s.backCare?.let { BackCareCard(it, s, phoneRunActive, onExtraWorkout) }
     NutritionCard(s, sync, onSync, onNutrition)
     if (s.habits.isNotEmpty()) HabitsCard(s.habits, onToggleHabit)
     ActivityTodayCard(s, onQuickAdd)
@@ -530,6 +533,34 @@ fun WorkoutList(w: com.zacco.rytm.domain.model.StrengthWorkout) {
                     e.note?.let { SmallText(it, color = c.accent) }
                 }
                 Text(e.weightKg?.let { "${Format.kg(it)} kg" } ?: "", style = Rytm.type.bodyStrong, color = c.ink, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** Krótki zestaw na lędźwie: po meczu, przy bólu albo wzmocnienie w dzień bez sesji z tymi ćwiczeniami. */
+@Composable
+private fun BackCareCard(w: com.zacco.rytm.domain.model.StrengthWorkout, s: TodaySnapshot, phoneRunActive: Boolean, onStart: (com.zacco.rytm.domain.model.StrengthWorkout) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val done = s.activitiesToday.any { it.type == com.zacco.rytm.domain.model.ActivityType.MOBILITY }
+    RytmCard {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (open) "Zwiń" else "Pokaż ćwiczenia") { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                CardLabel("Lędźwie")
+                Text(w.name, style = Rytm.type.bodyStrong, color = Rytm.colors.ink)
+                SmallText("${w.exercises.size} ćwiczeń · dotknij, żeby zobaczyć")
+            }
+            Icon(RytmIcons.chevron, contentDescription = null, tint = Rytm.colors.muted, modifier = Modifier.size(20.dp))
+        }
+        if (open) WorkoutList(w)
+        if (done) {
+            SmallText("✓ Mobilność dziś zrobiona", color = Rytm.colors.good)
+        } else {
+            ButtonRow {
+                RytmButton("Zacznij", Modifier.weight(1f), primary = true, enabled = !phoneRunActive) { onStart(w) }
             }
         }
     }

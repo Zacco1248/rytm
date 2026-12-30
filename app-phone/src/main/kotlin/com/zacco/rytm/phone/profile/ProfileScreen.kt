@@ -268,6 +268,11 @@ fun ProfileScreen(
 
     RytmCard {
         CardHeader("Mobilność")
+        Pill("Dbam o lędźwie", p.backCare) { p = p.copy(backCare = !p.backCare) }
+        SmallText(
+            if (p.backCare) "Po meczu i dzień po nim Rytm podsunie 8 min rozluźnienia, a do siły i mobilności doda wzmocnienie tułowia (2–3 razy w tygodniu). Brzuszki i superman zamieni na bezpieczniejsze ćwiczenia."
+            else "Dla bólu dolnej części pleców po sporcie albo od siedzenia: zestaw po meczu i wzmocnienie w planie.",
+        )
         SmallText("Ćwiczenia w sesji mobilności. Dotknij, żeby wyłączyć albo włączyć; własne usuniesz tak samo.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             ExerciseLibrary.MOBILITY_DEFAULT.forEach { e ->

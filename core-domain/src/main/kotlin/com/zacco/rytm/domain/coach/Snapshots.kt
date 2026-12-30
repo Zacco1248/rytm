@@ -63,6 +63,8 @@ data class TodaySnapshot(
     val activitiesToday: List<Activity> = emptyList(),
     /** Aktywności, którym kcal oszacował Rytm (z RPE i czasu), bo zegarek ich nie podał. */
     val estimatedKcalIds: Set<String> = emptySet(),
+    /** Krótki zestaw na lędźwie na dziś (po meczu, przy bólu albo wzmocnienie); null: nic. */
+    val backCare: com.zacco.rytm.domain.model.StrengthWorkout? = null,
     /** Plan dnia zmieniony w rozmowie z trenerem. */
     val planChanged: Boolean = false,
     /** Ten tydzień lżej (deload) i dlaczego. */

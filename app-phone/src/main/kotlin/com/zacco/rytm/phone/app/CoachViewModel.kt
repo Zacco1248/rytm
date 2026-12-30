@@ -339,10 +339,11 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
     /** Trening prowadzony na telefonie; null, gdy żaden nie trwa. */
     val phoneRun: StateFlow<com.zacco.rytm.domain.workout.WorkoutRun?> = data.phoneWorkout.run
 
-    fun startPhoneWorkout() {
+    /** Trening z planu albo, gdy podany [extra], dodatkowy zestaw (np. na lędźwie) zapisywany jako mobilność. */
+    fun startPhoneWorkout(extra: com.zacco.rytm.domain.model.StrengthWorkout? = null) {
         if (data.phoneWorkout.run.value != null) return
         val today = state.value?.today ?: return
-        val workout = today.plan.workout ?: return
+        val workout = extra ?: today.plan.workout ?: return
         val profile = profile.value
         val eq = profile?.toUserProfile(today.date)?.equipment
         val step = profile?.weightStepKg ?: eq?.stepKg ?: 1.0
@@ -350,7 +351,7 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
             com.zacco.rytm.domain.workout.WorkoutRun.start(
                 id = "phone-" + java.util.UUID.randomUUID(),
                 workout = workout,
-                type = WatchBridge.workoutType(today.plan),
+                type = if (extra != null) com.zacco.rytm.domain.model.ActivityType.MOBILITY else WatchBridge.workoutType(today.plan),
                 stepKg = step,
                 nowMs = System.currentTimeMillis(),
                 maxKg = eq?.maxKg,
