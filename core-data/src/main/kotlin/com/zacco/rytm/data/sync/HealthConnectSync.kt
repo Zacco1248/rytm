@@ -240,12 +240,17 @@ class HealthConnectSync(
         db.activities().healthConnectIdsOn(date).filter { it !in fresh }.forEach { db.activities().delete(it) }
 
         for (s in sessions) {
-            val avgHr = if (HeartRateRecord::class in types) {
+            val hrSamples = if (HeartRateRecord::class in types) {
                 read(HeartRateRecord::class, s.startTime, s.endTime)
                     .flatMap { r -> r.samples.filter { it.time >= s.startTime && it.time < s.endTime } }
-                    .map { it.beatsPerMinute }
-                    .takeIf { it.isNotEmpty() }
-                    ?.average()?.toInt()
+            } else {
+                emptyList()
+            }
+            val avgHr = hrSamples.map { it.beatsPerMinute }.takeIf { it.isNotEmpty() }?.average()?.toInt()
+            // Seria tętna tylko dla biegów i marszów: do stref i łączenia z biegiem prowadzonym przez Rytm.
+            val hrSeries = if (ExerciseTypes.hasDistance(s.exerciseType) && hrSamples.isNotEmpty()) {
+                com.zacco.rytm.domain.run.RunMerge.series(hrSamples.map { it.time to it.beatsPerMinute.toInt() }, s.startTime, s.endTime)
+                    .takeIf { it.isNotEmpty() }?.joinToString(",")
             } else {
                 null
             }
@@ -268,6 +273,7 @@ class HealthConnectSync(
                     notes = null,
                     loadedAreas = emptySet(),
                     distanceM = distance,
+                    hrSeries = hrSeries,
                 ),
             )
         }

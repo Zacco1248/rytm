@@ -24,7 +24,8 @@ data class RunScore(
 object RunScoring {
 
     fun score(log: RunLog): RunScore {
-        val hrControl = if (log.runAvgHr == null || log.runSec <= 0) null else
+        val hrMissing = log.hrCoverage?.let { it < RunLog.MIN_HR_COVERAGE } == true
+        val hrControl = if (log.runAvgHr == null || log.runSec <= 0 || hrMissing) null else
             ((1 - log.hrHighSec.toDouble() / log.runSec).coerceIn(0.0, 1.0) * 100).roundToInt()
         val completion = log.completion * 100
         val walkPenalty = if (log.mode == RunMode.CONTINUOUS) (log.walkShare * 40).coerceAtMost(20.0) else 0.0
@@ -79,6 +80,13 @@ object RunScoring {
         return vo2FromRest(maxHr, restingHr)?.let { Vo2Max(it, MetricSource.ESTIMATE) }
     }
 
+    /** Udział biegu z tętnem ponad granicą „spokojnie” (0–1); null bez wiarygodnego tętna. */
+    fun highShare(log: RunLog): Double? {
+        if (log.runAvgHr == null || log.runSec < 120) return null
+        if (log.hrCoverage?.let { it < RunLog.MIN_HR_COVERAGE } == true) return null
+        return (log.hrHighSec.toDouble() / log.runSec).coerceIn(0.0, 1.0)
+    }
+
     /** Jedna linia o biegu dla trenera AI, np. „Bieg krok 3 (ciągiem): 18 min biegu, 2,8 km, tempo 6:40, RPE 6”. */
     fun summary(log: RunLog): String {
         val s = score(log)
@@ -89,7 +97,10 @@ object RunScoring {
             log.distanceM?.let { String.format(java.util.Locale.ROOT, "%.1f km", it / 1000) },
             log.runPaceSecPerKm?.let { "tempo ${RunCoach.paceText(it)}/km" },
             log.avgHr?.let { "śr. tętno $it" },
+            highShare(log)?.takeIf { it >= 0.2 }?.let { "tętno ponad granicą spokoju ${(it * 100).roundToInt()}% biegu" },
             log.rpe?.let { "RPE $it" },
+            log.dataIssue?.let { "dane niepełne" },
+            log.measuredBy?.let { "pomiary z $it" },
             "ocena ${s.execution}/100".takeIf { !log.external },
             if (log.withPartner) "z kimś" else null,
             if (log.place == RunPlace.TREADMILL) "bieżnia" else null,
@@ -102,6 +113,8 @@ object RunScoring {
     /** Krótkie wnioski po biegu. */
     fun insights(log: RunLog, previous: RunLog?): List<String> = buildList {
         val s = score(log)
+        log.dataIssue?.let { add("$it (np. przejęła je inna aplikacja): ocena tylko z czasu.") }
+        log.measuredBy?.let { add("Dystans i tętno z $it, plan i odcinki z Rytmu.") }
         s.hrControl?.let { add(if (it >= 85) "Tętno spokojne przez $it% biegu. Tak trzymaj." else "Tętno ponad granicą przez ${100 - it}% biegu: następnym razem wolniej.") }
         if (log.walkBreaks > 0 && log.mode == RunMode.CONTINUOUS) add("Marsz: ${log.walkBreaks} × łącznie ${RunProgram.clock(log.walkBreakSec)}.")
         log.runPaceSecPerKm?.let { add("Tempo biegu ${RunCoach.paceText(it)} /km.") }

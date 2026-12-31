@@ -118,7 +118,7 @@ private fun LastRun(last: RunLog, r: RunToday, verdict: RunVerdict?) {
     when (verdict) {
         RunVerdict.ADVANCE -> SmallText("✓ Krok zaliczony", color = c.good)
         RunVerdict.REPEAT -> SmallText("↻ Następnym razem powtórka kroku", color = c.warn)
-        RunVerdict.STEP_BACK -> SmallText("← Krok w tył", color = c.bad)
+        RunVerdict.STEP_BACK -> SmallText(if (last.step == 1) "↻ Zostajemy przy kroku 1" else "← Krok w tył", color = c.bad)
         null -> Unit
     }
 }

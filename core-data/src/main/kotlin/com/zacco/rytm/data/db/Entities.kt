@@ -34,6 +34,8 @@ data class ActivityEntity(
     val loadedAreas: Set<LoadedArea>,
     /** Wersja 5: dystans (m) z zegarka, do programu biegowego. */
     val distanceM: Double? = null,
+    /** Wersja 6: tętno co 30 s w trakcie biegu lub marszu, liczby po przecinku. */
+    val hrSeries: String? = null,
 )
 
 /** Dzień: noc zakończona tego dnia plus kroki i kalorie z tego dnia. */

@@ -114,8 +114,13 @@ class CoachEngine(
             backCare = data.profile.backCare,
         )
         // RPE wpisane później (zegarek „oceń trening”, telefon) trafia na aktywność, więc bierzemy je stamtąd.
-        val rpeById = data.activities.associate { it.id to it.rpe }
-        val runs = data.runs.map { r -> if (r.rpe == null) r.copy(rpe = rpeById[r.id]) else r }
+        // Bieg nagrany też w Samsung Health: pomiary (dystans, tętno) z jego nagrania, plan i odcinki z Rytmu.
+        val activityById = data.activities.associateBy { it.id }
+        val runs = data.runs.map { r ->
+            val a = activityById[r.id]
+            val rated = if (r.rpe == null) r.copy(rpe = a?.rpe) else r
+            com.zacco.rytm.domain.run.RunMerge.apply(rated, a, zones)
+        }
         val distances = data.runDistances + external.mapNotNull { a -> a.distanceM?.let { a.id to it } }
         val progress = com.zacco.rytm.domain.run.RunProgression.progress(runs, external, distances, ctx, zones)
         val last = progress.lastRun?.takeIf { !it.external }

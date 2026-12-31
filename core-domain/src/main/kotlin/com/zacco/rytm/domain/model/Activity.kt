@@ -35,6 +35,12 @@ data class Activity(
     val loadedAreas: Set<LoadedArea> = emptySet(),
     /** Dystans (m), gdy zegarek go zapisał (biegi, marsze). */
     val distanceM: Double? = null,
+    /** Tętno co 30 s w trakcie sesji (biegi i marsze z Health Connect), do stref i oceny biegu. */
+    val hrSeries: List<Int> = emptyList(),
+    /** Skąd pomiary, gdy bieg z Rytmu uzupełniono nagraniem innej aplikacji (np. „com.sec.android.app.shealth”). */
+    val measuredBy: String? = null,
+    /** Długość tamtego nagrania (min), do tempa; [durationMin] zostaje z Rytmu. */
+    val measuredMin: Int? = null,
 ) {
     init {
         require(durationMin >= 0) { "durationMin < 0" }

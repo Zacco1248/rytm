@@ -23,7 +23,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncStateEntity::class,
         RunLogEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -44,7 +44,7 @@ abstract class RytmDatabase : RoomDatabase() {
     companion object {
         fun create(context: Context): RytmDatabase =
             Room.databaseBuilder(context.applicationContext, RytmDatabase::class.java, "rytm.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
 
         /** Ręczne wpisy (check-in, żywienie, ważenia) muszą przetrwać aktualizację, więc migracja zamiast czyszczenia bazy. */
@@ -91,6 +91,14 @@ abstract class RytmDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_run_log_date` ON `run_log` (`date`)")
                 // Dystans i VO2max dochodzą przy imporcie, więc pełny import ponownie (ręczne wpisy zostają).
+                db.execSQL("DELETE FROM `sync_state` WHERE `key` = 'hc_changes_token'")
+            }
+        }
+
+        /** Tętno co 30 s w biegach z Health Connect (łączenie z biegiem Rytmu, strefy). */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `activity` ADD COLUMN `hrSeries` TEXT")
                 db.execSQL("DELETE FROM `sync_state` WHERE `key` = 'hc_changes_token'")
             }
         }
