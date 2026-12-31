@@ -16,6 +16,8 @@ data class CardioSession(
     val steps: List<String>,
     /** Na sprzęcie w domu albo na siłowni: bieżnia (bieg, marsz) albo rower stacjonarny. */
     val treadmill: Boolean = false,
+    /** Krok programu biegowego, gdy to bieg z programu „Do 5 km”. */
+    val run: com.zacco.rytm.domain.run.RunSessionPlan? = null,
 ) {
     val intensity: Intensity
         get() = when (type) {
@@ -26,6 +28,7 @@ data class CardioSession(
 
     val title: String
         get() {
+            run?.let { return "Bieg · krok ${it.step}/${it.totalSteps}: ${it.title}" }
             val what = when (kind) {
                 CardioKind.RUN -> if (treadmill) "Bieg na bieżni" else "Bieg"
                 CardioKind.BIKE -> if (treadmill) "Rower stacjonarny" else "Rower"
@@ -113,6 +116,12 @@ object CardioLibrary {
             else -> listOf("Na bieżni: 5,5–6,5 km/h i nachylenie 4–8%; im wyżej, tym mocniej.")
         }
         return CardioSession(kind, type, minutes, steps + treadmillTip, tm)
+    }
+
+    /** Bieg z programu: kroki opisane pod tryb (ciągiem albo z odcinkami) i miejsce. */
+    fun programRun(plan: com.zacco.rytm.domain.run.RunSessionPlan, treadmill: Boolean): CardioSession {
+        val place = if (treadmill) com.zacco.rytm.domain.run.RunPlace.TREADMILL else com.zacco.rytm.domain.run.RunPlace.OUTDOOR
+        return CardioSession(CardioKind.RUN, CardioType.EASY, plan.totalMin, com.zacco.rytm.domain.run.RunProgram.describe(plan, place), treadmill, plan)
     }
 
     /** Lżejsza wersja przy niższej gotowości albo przed meczem: interwały zamieniają się w spokojną sesję. */

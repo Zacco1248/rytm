@@ -178,3 +178,15 @@ abstract class WorkoutSetDao {
         insert(sets)
     }
 }
+
+@Dao
+interface RunLogDao {
+    @Query("SELECT * FROM run_log WHERE date BETWEEN :from AND :to ORDER BY startedAt")
+    fun observe(from: LocalDate, to: LocalDate): Flow<List<RunLogEntity>>
+
+    @Upsert
+    suspend fun upsert(run: RunLogEntity)
+
+    @Query("DELETE FROM run_log WHERE id = :id")
+    suspend fun delete(id: String)
+}

@@ -43,4 +43,19 @@ object ExerciseTypes {
         ExerciseSessionRecord.EXERCISE_TYPE_BOOT_CAMP -> ActivityType.STRENGTH
         else -> ActivityType.OTHER
     }
+
+    /** Tytuł dla sesji bez nazwy; biegi muszą zaczynać się od „Bieg” (RunProgression.isExternalRun). */
+    fun defaultTitle(exerciseType: Int): String? = when (exerciseType) {
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Bieg"
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Bieg na bieżni"
+        else -> null
+    }
+
+    fun hasDistance(exerciseType: Int): Boolean = exerciseType in setOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING,
+        ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+    )
 }

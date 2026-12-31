@@ -68,4 +68,6 @@ data class WeeklyInput(
     val nextWeekDeload: String? = null,
     /** Cele użytkownika z postępem, np. „10 × Podciąganie: 60%, prognoza 12 stycznia”. */
     val goals: List<String> = emptyList(),
+    /** Biegi z tygodnia i stan programu do 5 km (krok, VO2max); pusta lista bez biegania. */
+    val running: List<String> = emptyList(),
 )

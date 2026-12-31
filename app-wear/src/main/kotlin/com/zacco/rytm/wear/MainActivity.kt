@@ -26,6 +26,8 @@ import com.zacco.rytm.wear.ui.HabitsScreen
 import com.zacco.rytm.wear.ui.HomeScreen
 import com.zacco.rytm.wear.ui.OtherActivityScreen
 import com.zacco.rytm.wear.ui.RpeScreen
+import com.zacco.rytm.wear.run.RunFlow
+import com.zacco.rytm.wear.run.RunStore
 import com.zacco.rytm.wear.workout.WorkoutFlow
 import com.zacco.rytm.wear.workout.WorkoutStore
 import kotlinx.coroutines.launch
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_HABITS = "habits"
         const val SCREEN_OTHER = "other"
         const val SCREEN_WORKOUT = "workout"
+        const val SCREEN_RUN = "run"
     }
 }
 
@@ -82,7 +85,12 @@ private fun RytmWatchApp(nav: MutableState<String>) {
 
     val s = snapshot
     val activeRun by WorkoutStore.observe(context).collectAsStateWithLifecycle()
+    val activeJog by RunStore.observe(context).collectAsStateWithLifecycle()
     when (nav.value) {
+        MainActivity.SCREEN_RUN -> RunFlow(
+            rawPlan = s?.takeUnless { WatchStore.isStale(it) }?.run,
+            onExit = home,
+        )
         MainActivity.SCREEN_WORKOUT -> WorkoutFlow(
             planned = s?.takeUnless { WatchStore.isStale(it) }?.workout,
             onExit = home,
@@ -144,6 +152,8 @@ private fun RytmWatchApp(nav: MutableState<String>) {
             onOther = { go(MainActivity.SCREEN_OTHER) },
             workoutRunning = activeRun?.title,
             onWorkout = { go(MainActivity.SCREEN_WORKOUT) },
+            runRunning = activeJog?.plan?.title,
+            onRun = { go(MainActivity.SCREEN_RUN) },
         )
     }
 }

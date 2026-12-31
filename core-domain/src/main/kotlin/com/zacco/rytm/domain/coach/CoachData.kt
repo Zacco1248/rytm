@@ -43,4 +43,10 @@ data class CoachData(
     val weekPlans: List<WeekPlan> = emptyList(),
     /** Kiedy ostatnio udała się synchronizacja z Health Connect. */
     val lastSync: Instant? = null,
+    /** Biegi programu (z zegarka) z ostatnich miesięcy. */
+    val runs: List<com.zacco.rytm.domain.run.RunLog> = emptyList(),
+    /** Dystans biegów z Samsung Health (id aktywności → m), do oceny kroku i 5 km. */
+    val runDistances: Map<String, Double> = emptyMap(),
+    /** Ostatni VO2max z Samsung Health (Health Connect), jeśli zegarek go zapisuje. */
+    val vo2max: Double? = null,
 )

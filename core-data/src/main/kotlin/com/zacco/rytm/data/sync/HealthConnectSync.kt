@@ -8,6 +8,8 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.Record
@@ -184,6 +186,11 @@ class HealthConnectSync(
                 updatedAt = now(),
                 dayRestingHr = dayRestingHr,
                 sleepManual = manual != null,
+                vo2max = if (Vo2MaxRecord::class in types) {
+                    read(Vo2MaxRecord::class, start, end).maxByOrNull { it.time }?.vo2MillilitersPerMinuteKilogram
+                } else {
+                    null
+                },
             ),
         )
     }
@@ -243,6 +250,7 @@ class HealthConnectSync(
                 null
             }
             val kcal = sessionKcal(s, types)
+            val distance = if (DistanceRecord::class in types && ExerciseTypes.hasDistance(s.exerciseType)) sessionDistance(s) else null
             db.activities().upsertFromHealthConnect(
                 ActivityEntity(
                     id = s.metadata.id,
@@ -255,9 +263,11 @@ class HealthConnectSync(
                     kcal = kcal,
                     source = Source.HEALTH_CONNECT,
                     origin = s.metadata.dataOrigin.packageName,
-                    title = s.title,
+                    // Biegi bez tytułu dostają „Bieg”, żeby program biegowy rozpoznał je jako bieg.
+                    title = s.title ?: ExerciseTypes.defaultTitle(s.exerciseType),
                     notes = null,
                     loadedAreas = emptySet(),
+                    distanceM = distance,
                 ),
             )
         }
@@ -291,6 +301,17 @@ class HealthConnectSync(
         )
     }
 
+    /** Dystans sesji z tej samej aplikacji co sesja (Samsung Health), w metrach. */
+    private suspend fun sessionDistance(s: ExerciseSessionRecord): Double? = runCatching {
+        client.aggregate(
+            AggregateRequest(
+                metrics = setOf(DistanceRecord.DISTANCE_TOTAL),
+                timeRangeFilter = TimeRangeFilter.between(s.startTime, s.endTime),
+                dataOriginFilter = setOf(DataOrigin(s.metadata.dataOrigin.packageName)),
+            ),
+        )[DistanceRecord.DISTANCE_TOTAL]?.inMeters
+    }.getOrNull()?.takeIf { it > 0 }
+
     private suspend fun refreshWeighIns(date: LocalDate, types: Set<KClass<out Record>>) {
         val (start, end) = dayBounds(date)
         val items = buildList {
@@ -323,6 +344,8 @@ class HealthConnectSync(
             is NutritionRecord -> setOf(d(record.startTime))
             is WeightRecord -> setOf(d(record.time))
             is BodyFatRecord -> setOf(d(record.time))
+            is Vo2MaxRecord -> setOf(d(record.time))
+            is DistanceRecord -> setOf(d(record.startTime))
             else -> emptySet()
         }
     }
@@ -379,6 +402,9 @@ class HealthConnectSync(
             NutritionRecord::class,
             WeightRecord::class,
             BodyFatRecord::class,
+            // Trener biegania: dystans biegów z Samsung Health i VO2max, jeśli zegarek go zapisuje.
+            DistanceRecord::class,
+            Vo2MaxRecord::class,
         )
 
         private const val DEFAULT_DAYS = 30L

@@ -101,6 +101,10 @@ object WatchBridge {
                 )
             }
             is WatchEvent.WorkoutDone -> repo.saveWorkout(workoutLogOf(event))
+            is WatchEvent.RunDone -> {
+                val log = com.zacco.rytm.domain.run.RunLog.decode(event.json)
+                if (log == null) Log.w(TAG, "Nieczytelny wynik biegu ${event.id}") else repo.saveRun(log)
+            }
         }
     }
 
@@ -173,6 +177,9 @@ object WatchBridge {
             checkInDone = today.checkIn != null,
             generatedAt = now,
             workout = watchWorkout(data, today),
+            run = today.run?.let {
+                com.zacco.rytm.domain.run.RunWatchPlan.encode(com.zacco.rytm.domain.run.RunWatchPlan.of(it.progress, it.zones, it.treadmill))
+            },
         )
     }
 

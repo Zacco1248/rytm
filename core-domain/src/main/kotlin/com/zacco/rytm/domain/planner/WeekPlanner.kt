@@ -28,6 +28,8 @@ data class PlanningContext(
     val daysOff: Set<LocalDate> = emptySet(),
     /** Ostatnie sesje cardio dużo cięższe niż zwykle (np. 20 km biegu): po nich kilka dni lżej. */
     val hardSessions: List<HardSession> = emptyList(),
+    /** Program biegowy (gdy w profilu wybrano bieganie): biegi w planie to kolejne kroki programu. */
+    val run: com.zacco.rytm.domain.run.RunProgress? = null,
 )
 
 /**
@@ -68,7 +70,7 @@ class WeekPlanner(
                 PlannedDay(date, DayKind.PERSONAL_TRAINING, "Trening personalny", Intensity.HIGH, rationale = listOf("Grupowy trening personalny."))
         }
         config.strengthPlan(date)[date.dayOfWeek]?.let { return strength(date, it) }
-        config.cardioPlan(date)[date.dayOfWeek]?.let { return cardio(date, it) }
+        config.cardioPlan(date)[date.dayOfWeek]?.let { return cardio(date, programRun(it, context)) }
         if (date.dayOfWeek == config.restDay) return rest(date, "Odpoczynek: mobilność 20–30 min i spacer", "Dzień regeneracji.")
         return if (date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY) {
             PlannedDay(date, DayKind.FLEX, "Dowolna aktywność", Intensity.MODERATE, rationale = listOf("Dzień elastyczny."))
@@ -238,7 +240,14 @@ class WeekPlanner(
     }
 
     private fun cardio(date: LocalDate, s: CardioSession) =
-        PlannedDay(date, DayKind.CARDIO, s.title, s.intensity, cardio = s, rationale = listOf(cardioWhy(s.type)))
+        PlannedDay(date, DayKind.CARDIO, s.title, s.intensity, cardio = s, rationale = s.run?.let { listOf(RUN_WHY) } ?: listOf(cardioWhy(s.type)))
+
+    /** Bieg z programu zamiast ogólnej sesji: zawsze spokojnie, długość z kroku programu. */
+    private fun programRun(s: CardioSession, context: PlanningContext): CardioSession {
+        val p = context.run ?: return s
+        if (s.kind != CardioKind.RUN) return s
+        return CardioLibrary.programRun(p.suggested, s.treadmill)
+    }
 
     private fun cardioWhy(t: CardioType) = when (t) {
         CardioType.EASY -> "Spokojna sesja buduje bazę tlenową; większość treningów ma być w tym tempie."
@@ -327,6 +336,7 @@ class WeekPlanner(
     }
 
     private companion object {
+        const val RUN_WHY = "Program do 5 km: kolejny krok po zaliczonym biegu, tempo rozmowy. Opuszczony bieg niczego nie psuje."
         val TRAINING_KINDS = setOf(DayKind.STRENGTH, DayKind.FLEX, DayKind.MOBILITY, DayKind.CARDIO)
         val STRENGTH_TYPES = setOf(ActivityType.STRENGTH, ActivityType.PERSONAL_TRAINING)
     }

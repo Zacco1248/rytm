@@ -15,8 +15,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Bieg z trenerem: GPS zegarka (dystans, tempo) w usłudze typu health|location. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
     <queries>
         <package android:name="com.samsung.android.service.health.tracking" />
+        <!-- Od Androida 11 syntezator mowy (głos trenera) musi być widoczny przez queries. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <application
@@ -46,6 +56,11 @@
             android:name=".workout.WorkoutService"
             android:exported="false"
             android:foregroundServiceType="health" />
+
+        <service
+            android:name=".run.RunService"
+            android:exported="false"
+            android:foregroundServiceType="health|location" />
 
         <!-- Stan dnia z telefonu (Wearable Data Layer). -->
         <service

@@ -25,6 +25,7 @@ object WeeklyPrompt {
         - Pole null oznacza brak danych; nie wymyślaj liczb. Gdy danych jest mało, powiedz, co warto zapisywać.
         - Uwzględnij cel (goal, goalNote): przy rekompozycji i redukcji białko i utrzymanie siły, przy masie nadwyżka kcal, przy wytrzymałości regeneracja i regularność cardio.
         - Odwołuj się do refleksji użytkownika, jeśli są.
+        - running: biegi tygodnia i program do 5 km. Oceń postęp (kroki, tempo, tętno, VO2max ze źródłem) i powiedz, co dalej; treningi bywają nieregularne, więc bez wyrzutów za opuszczone biegi.
     """.trimIndent()
 
     fun user(input: WeeklyInput): String = "Dane tygodnia:\n" + json.encodeToString(WeeklyInput.serializer(), input)

@@ -121,6 +121,7 @@ fun TodayScreen(
 
     PlanCard(s, morning, onReadiness, onCheckIn, onOpenPlan, phoneRunActive, onPhoneWorkout, onCoach, onResetPlan)
     s.backCare?.let { BackCareCard(it, s, phoneRunActive, onExtraWorkout) }
+    s.run?.let { RunCard(it) }
     NutritionCard(s, sync, onSync, onNutrition)
     if (s.habits.isNotEmpty()) HabitsCard(s.habits, onToggleHabit)
     ActivityTodayCard(s, onQuickAdd)

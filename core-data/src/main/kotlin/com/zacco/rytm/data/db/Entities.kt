@@ -32,6 +32,8 @@ data class ActivityEntity(
     val title: String?,
     val notes: String?,
     val loadedAreas: Set<LoadedArea>,
+    /** Wersja 5: dystans (m) z zegarka, do programu biegowego. */
+    val distanceM: Double? = null,
 )
 
 /** Dzień: noc zakończona tego dnia plus kroki i kalorie z tego dnia. */
@@ -49,6 +51,8 @@ data class DailyMetricsEntity(
     val dayRestingHr: Int? = null,
     /** Wersja 4: sen wpisany ręcznie (zegarek nie zarejestrował). Synchronizacja go nie nadpisuje. */
     val sleepManual: Boolean = false,
+    /** Wersja 5: VO2max z Health Connect (Samsung Health), ostatni pomiar dnia. */
+    val vo2max: Double? = null,
 )
 
 @Entity(tableName = "nutrition_day")
@@ -141,4 +145,13 @@ data class LlmUsageEntity(
 data class SyncStateEntity(
     @PrimaryKey val key: String,
     val value: String,
+)
+
+/** Wersja 5: bieg z trenerem (pełny wynik z zegarka jako JSON RunLog). Aktywność biegu ma ten sam id. */
+@Entity(tableName = "run_log", indices = [androidx.room.Index("date")])
+data class RunLogEntity(
+    @PrimaryKey val id: String,
+    val date: LocalDate,
+    val startedAt: Long,
+    val json: String,
 )

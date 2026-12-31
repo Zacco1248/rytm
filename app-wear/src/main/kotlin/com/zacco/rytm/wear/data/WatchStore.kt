@@ -88,6 +88,7 @@ object WatchStore {
         is WatchEvent.Rpe -> s.copy(toRate = s.toRate.filterNot { it.id == e.activityId })
         is WatchEvent.OtherActivity -> s
         is WatchEvent.WorkoutDone -> s.copy(workout = s.workout?.copy(doneToday = true))
+        is WatchEvent.RunDone -> s
     }
 
     private fun load(context: Context) {

@@ -33,6 +33,8 @@ data class Activity(
     /** Opis, zwłaszcza dla „innej aktywności” logowanej ręcznie (np. „remont: noszenie płyt”). */
     val notes: String? = null,
     val loadedAreas: Set<LoadedArea> = emptySet(),
+    /** Dystans (m), gdy zegarek go zapisał (biegi, marsze). */
+    val distanceM: Double? = null,
 ) {
     init {
         require(durationMin >= 0) { "durationMin < 0" }

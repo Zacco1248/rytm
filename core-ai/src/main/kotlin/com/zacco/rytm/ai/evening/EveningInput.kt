@@ -40,6 +40,8 @@ data class EveningInput(
     val strengthToday: List<String> = emptyList(),
     val dayOff: Boolean = false,
     val alcoholDrinksToday: Int = 0,
+    /** Biegi z dziś i stan programu biegowego (kolejny krok, VO2max); pusta lista bez biegania. */
+    val running: List<String> = emptyList(),
 )
 
 @Serializable
