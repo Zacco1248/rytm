@@ -1,13 +1,17 @@
 package com.zacco.rytm.wear.run
 
-import android.Manifest
-import android.os.Build
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,17 +50,28 @@ import com.zacco.rytm.wear.ui.ToggleGrid
 import com.zacco.rytm.wear.ui.WideButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
-private fun runPermissions(outdoor: Boolean): Array<String> = buildList {
-    add(if (Build.VERSION.SDK_INT >= 36) "android.permission.health.READ_HEART_RATE" else Manifest.permission.BODY_SENSORS)
-    add(Manifest.permission.ACTIVITY_RECOGNITION)
-    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-    if (outdoor) {
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+private fun openAppSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
-}.toTypedArray()
+}
+
+private fun openVoiceInstall(context: Context) {
+    runCatching {
+        context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.recoverCatching {
+        context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+private fun hourMinute(ms: Long): String = SimpleDateFormat("d.MM HH:mm", Locale.ROOT).format(Date(ms))
 
 /** Bóle do zaznaczenia po biegu: te, przy których program cofa krok, i uda. */
 private val PAIN_AREAS = listOf(BodyArea.LOWER_BACK, BodyArea.KNEES, BodyArea.CALVES, BodyArea.ANKLES, BodyArea.THIGHS)
@@ -109,22 +124,47 @@ private fun SetupScreen(plan: RunWatchPlan, live: LiveRun, onStart: (RunSettings
     var settings by remember { mutableStateOf(RunStore.lastSettings(context, plan)) }
     val outdoor = settings.place == RunPlace.OUTDOOR
     val session = plan.plan(settings.mode)
-    var asked by rememberSaveable { mutableStateOf(false) }
+    var asked by rememberSaveable { mutableIntStateOf(0) }
+    var missing by remember(outdoor) { mutableStateOf(RunChecks.missing(context, outdoor)) }
+    var issues by remember { mutableStateOf(RunStore.issues(context)) }
+    val openedAt = remember { System.currentTimeMillis() }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val voice = remember { CoachVoice(context) }
+    DisposableEffect(Unit) { onDispose { voice.shutdown() } }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2000)
+            now = System.currentTimeMillis()
+            issues = RunStore.issues(context)
+        }
+    }
 
     // Zgody najpierw, potem rozgrzanie GPS i tętna, zanim ruszysz.
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        missing = RunChecks.missing(context, outdoor)
+        if (missing.isNotEmpty()) RunStore.report(context, "Brak zgody: ${missing.joinToString()}")
         RunService.prepare(context, outdoor)
     }
     LaunchedEffect(outdoor) {
-        if (!asked) {
-            asked = true
-            permissions.launch(runPermissions(outdoor))
+        if (asked == 0 || missing.isNotEmpty()) {
+            asked++
+            permissions.launch(RunChecks.permissions(outdoor))
         } else {
             RunService.prepare(context, outdoor)
         }
     }
 
     ScreenColumn {
+        if (missing.isNotEmpty()) {
+            Text("⚠ Brak zgody: ${missing.joinToString()}", color = WARN_RED, textAlign = TextAlign.Center)
+            Label("Bez tego trener nie widzi tętna ani trasy.")
+            // Po dwóch odmowach system już nie pyta, więc zostają ustawienia aplikacji.
+            if (asked < 2) {
+                WideButton("Nadaj zgody", { asked++; permissions.launch(RunChecks.permissions(outdoor)) })
+            } else {
+                WideButton("Otwórz ustawienia", { openAppSettings(context) }, secondary = "Uprawnienia → zezwól na wszystkie")
+            }
+        }
         Label("Krok ${plan.step}/${plan.totalSteps} · do 5 km")
         Title(session.title)
         Body("${session.totalMin} min z rozgrzewką i schłodzeniem")
@@ -150,7 +190,15 @@ private fun SetupScreen(plan: RunWatchPlan, live: LiveRun, onStart: (RunSettings
             { m -> ToggleChip(if (settings.voice) "Głos ✓" else "Głos ✗", settings.voice, m) { settings = settings.copy(voice = !settings.voice) } },
             { m -> ToggleChip(if (settings.autoPause) "Autopauza ✓" else "Autopauza ✗", settings.autoPause, m) { settings = settings.copy(autoPause = !settings.autoPause) } },
         )
-        if (settings.voice && live.voiceReady == false) Label("Brak polskiego głosu na zegarku: tylko wibracje.")
+        if (settings.voice && live.voiceReady == false) {
+            Text("⚠ Brak polskiego głosu na zegarku", color = WARN_RED, textAlign = TextAlign.Center)
+            Label("Zostaną wibracje i napisy. Silnik: ${voice.engine() ?: "brak"}")
+            WideButton("Zainstaluj głos", { openVoiceInstall(context) }, tonal = true)
+        }
+        WideButton("Test głosu i wibracji", { voice.test() }, tonal = true)
+        if (missing.isEmpty() && live.hr == null && now - openedAt > 20_000) {
+            Label("Nadal brak tętna: załóż zegarek ciaśniej, nad kością nadgarstka. Nie włączaj teraz biegu w Samsung Health.")
+        }
         Label("Granica spokojnego tętna: ${plan.zones.easyTop}, marsz od ${plan.zones.walkAt}")
         val gps = when {
             !outdoor -> null
@@ -160,6 +208,11 @@ private fun SetupScreen(plan: RunWatchPlan, live: LiveRun, onStart: (RunSettings
         }
         WideButton("Start", { onStart(settings) }, secondary = listOfNotNull(gps, live.hr?.let { "♥ $it" }).joinToString(" · ").ifBlank { null })
         WideButton("Wróć", onBack, tonal = true)
+        if (issues.isNotEmpty()) {
+            Label("Ostatnie problemy (zrób zdjęcie i wyślij):")
+            issues.take(5).forEach { (at, text) -> Label("${hourMinute(at)} $text") }
+            WideButton("Wyczyść listę", { RunStore.clearIssues(context); issues = emptyList() }, tonal = true)
+        }
     }
 }
 
@@ -174,18 +227,39 @@ private fun ChipRow(left: @Composable (Modifier) -> Unit, right: @Composable (Mo
 private val RUN_GREEN = Color(0xFF4CD964)
 private val WALK_BLUE = Color(0xFF5AC8FA)
 private val EASY_AMBER = Color(0xFFFFCC00)
+private val WARN_RED = Color(0xFFFF6B5E)
 private val ZONE_COLORS = listOf(Color(0xFF9E9E9E), Color(0xFF5AC8FA), Color(0xFF4CD964), Color(0xFFFF9500), Color(0xFFFF3B30))
 
 @Composable
 private fun LiveScreen(r: RunState, live: LiveRun, onFinish: () -> Unit) {
     val context = LocalContext.current.applicationContext
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // Zapas na wypadek, gdy usługa biegu nie działa: ekran sam liczy trenera, wibruje i mówi,
+    // co 10 s próbuje też podnieść usługę. Gdy usługa żyje, ekran tylko rysuje.
+    val backupVoice = remember { lazy { CoachVoice(context) } }
+    DisposableEffect(Unit) { onDispose { if (backupVoice.isInitialized()) backupVoice.value.shutdown() } }
     LaunchedEffect(Unit) {
+        var lastRestart = System.currentTimeMillis()
+        var reported = false
         while (true) {
             now = System.currentTimeMillis()
+            if (now - RunStore.lastTickMs > SERVICE_STALE_MS) {
+                RunStore.tick(context, now, fromService = false)
+                val voiceOn = RunStore.current(context)?.settings?.voice != false
+                RunStore.takeCues().forEach { backupVoice.value.play(it, voiceOn) }
+                if (now - lastRestart > 10_000) {
+                    lastRestart = now
+                    if (!reported) {
+                        reported = true
+                        RunStore.report(context, "Usługa biegu nie liczy sekund: trenera prowadzi ekran, trzymaj go włączony.")
+                    }
+                    RunService.start(context)
+                }
+            }
             delay(1000)
         }
     }
+    val serviceAlive = now - RunStore.serviceTickMs < SERVICE_STALE_MS
     val phase = r.phase
     val color = when (phase) {
         SegmentKind.RUN -> RUN_GREEN
@@ -210,9 +284,12 @@ private fun LiveScreen(r: RunState, live: LiveRun, onFinish: () -> Unit) {
         if (hr != null) {
             val z = r.zones.zone(hr)
             Text("♥ $hr · strefa $z", style = MaterialTheme.typography.titleLarge, color = ZONE_COLORS[z - 1], textAlign = TextAlign.Center)
+            if (live.hrFromSensor) Label("tętno z zapasowego czujnika")
         } else {
             Label("♥ czekam na tętno")
         }
+        if (!serviceAlive) Text("⚠ Usługa biegu nie działa: trzymaj ekran włączony", color = WARN_RED, textAlign = TextAlign.Center)
+        live.hsProblem?.let { Text("⚠ $it", color = WARN_RED, textAlign = TextAlign.Center) }
         val pace = live.paceSecPerKm?.takeIf { r.settings.place == RunPlace.OUTDOOR && phase == SegmentKind.RUN }?.let { RunCoach.paceText(it.toInt()) + " /km" }
         Body(listOfNotNull(pace, "%.2f km".format(Locale.ROOT, r.distanceM / 1000).replace('.', ','), clock(((now - r.startedAtMs) / 1000).toInt())).joinToString(" · "))
         r.lastCue?.takeIf { c -> r.lastCueMs?.let { now - it < 12_000 } == true && c.text.isNotBlank() }?.let { Label(it.text) }
@@ -269,6 +346,8 @@ private fun FinishScreen(
         }
     }
 }
+
+private const val SERVICE_STALE_MS = 3_500L
 
 private fun painLabel(a: BodyArea): String = when (a) {
     BodyArea.LOWER_BACK -> "Lędźwie"

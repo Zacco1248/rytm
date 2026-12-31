@@ -36,6 +36,10 @@ data class LiveRun(
     val gps: GpsStatus = GpsStatus.OFF,
     /** Czy zegarek ma polski głos (null: jeszcze sprawdzamy). */
     val voiceReady: Boolean? = null,
+    /** Tętno z zapasowego czujnika, bo Health Services go nie podaje. */
+    val hrFromSensor: Boolean = false,
+    /** Problem z treningiem w Health Services, pokazywany na ekranie biegu. */
+    val hsProblem: String? = null,
 ) {
     val paceSecPerKm: Double? get() = speedMps?.takeIf { it > 0.3 }?.let { 1000.0 / it }
 }
@@ -51,6 +55,7 @@ object RunStore {
     private const val KEY_STATE = "state"
     private const val KEY_SETTINGS = "settings"
     private const val KEY_HS = "hs-run"
+    private const val KEY_ISSUES = "issues"
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private val state = MutableStateFlow<RunState?>(null)
@@ -70,6 +75,14 @@ object RunStore {
     }
 
     fun live(): StateFlow<LiveRun> = live.asStateFlow()
+
+    /** Ostatnia sekunda trenera policzona przez usługę (0: usługa jeszcze nie ruszyła). */
+    @Volatile var serviceTickMs = 0L
+        private set
+
+    /** Ostatnia sekunda trenera policzona przez kogokolwiek (usługę albo ekran, gdy usługa nie działa). */
+    @Volatile var lastTickMs = 0L
+        private set
 
     /** Licznik paczek z Health Services (po restarcie: czy trening w Health Services nadal trwa). */
     @Volatile var updates = 0L
@@ -119,14 +132,17 @@ object RunStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_SETTINGS, json.encodeToString(RunSettings.serializer(), settings)).apply()
         val (s, c) = RunCoach.start("run-" + UUID.randomUUID(), plan.plan(settings.mode), settings, plan.zones, plan.easyPaceSecPerKm, nowMs)
-        live.value = live.value.copy(hr = null, speedMps = null, distanceM = null, kcal = null, cadence = null, hsPaused = false)
+        live.value = live.value.copy(hr = null, speedMps = null, distanceM = null, kcal = null, cadence = null, hsPaused = false, hrFromSensor = false, hsProblem = null)
+        serviceTickMs = 0L
         write(context, s, force = true)
         cues.value = cues.value + c
         return s
     }
 
     /** Sekunda biegu: wywoływana przez usługę. */
-    fun tick(context: Context, nowMs: Long = System.currentTimeMillis()) {
+    fun tick(context: Context, nowMs: Long = System.currentTimeMillis(), fromService: Boolean = true) {
+        lastTickMs = nowMs
+        if (fromService) serviceTickMs = nowMs
         val s = current(context) ?: return
         if (s.finished) return
         val l = live.value
@@ -156,11 +172,35 @@ object RunStore {
         clear(context)
     }
 
+    /**
+     * Zapisuje problem (zgody, usługa, Health Services), żeby był widoczny na zegarku także po biegu:
+     * bez kabla nie da się czytać logów, więc zegarek sam mówi, co poszło nie tak.
+     */
+    fun report(context: Context, text: String) {
+        Log.w(TAG, text)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = prefs.getString(KEY_ISSUES, null)?.lines()?.filter { it.isNotBlank() }.orEmpty()
+        if (old.lastOrNull()?.substringAfter('|') == text) return
+        val line = "${System.currentTimeMillis()}|${text.replace('\n', ' ')}"
+        prefs.edit().putString(KEY_ISSUES, (old + line).takeLast(MAX_ISSUES).joinToString("\n")).apply()
+    }
+
+    /** Ostatnie problemy, od najnowszego: godzina i opis. */
+    fun issues(context: Context): List<Pair<Long, String>> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ISSUES, null)
+            ?.lines()?.mapNotNull { l -> l.substringBefore('|').toLongOrNull()?.let { it to l.substringAfter('|') } }
+            ?.reversed().orEmpty()
+
+    fun clearIssues(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_ISSUES).apply()
+    }
+
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_STATE).remove(KEY_HS).apply()
         state.value = null
         cues.value = emptyList()
         live.value = LiveRun(voiceReady = live.value.voiceReady)
+        serviceTickMs = 0L
     }
 
     private fun load(context: Context) {
@@ -190,4 +230,5 @@ object RunStore {
     }
 
     private const val SAVE_EVERY_MS = 5_000L
+    private const val MAX_ISSUES = 8
 }
