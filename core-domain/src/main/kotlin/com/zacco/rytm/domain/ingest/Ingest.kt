@@ -1,6 +1,7 @@
 package com.zacco.rytm.domain.ingest
 
 import com.zacco.rytm.domain.model.Activity
+import com.zacco.rytm.domain.model.Source
 import com.zacco.rytm.domain.time.RytmTime
 import java.time.Duration
 import java.time.Instant
@@ -67,12 +68,28 @@ object Ingest {
     fun dedupActivities(activities: List<Pair<Activity, String>>): List<Activity> {
         val sorted = activities.sortedWith(compareBy({ originRank(it.second) }, { it.first.start }))
         val kept = mutableListOf<Activity>()
-        for ((a, _) in sorted) {
+        for ((a, origin) in sorted) {
             val dupIdx = kept.indexOfFirst { overlapShare(it, a) > DUPLICATE_OVERLAP }
             if (dupIdx < 0) {
                 kept += a
             } else {
                 val k = kept[dupIdx]
+                // Bieg z Rytmu nagrany równolegle w Samsung Health: zegarek oddaje czujniki tej aplikacji,
+                // więc pełniejsze pomiary (dystans, tętno, kcal) bierzemy z jej nagrania, a RPE i opis z Rytmu.
+                if (betterMeasured(a, k)) {
+                    kept[dupIdx] = k.copy(
+                        rpe = k.rpe ?: a.rpe,
+                        avgHr = a.avgHr ?: k.avgHr,
+                        kcal = a.kcal ?: k.kcal,
+                        notes = k.notes ?: a.notes,
+                        loadedAreas = k.loadedAreas.ifEmpty { a.loadedAreas },
+                        distanceM = a.distanceM,
+                        hrSeries = a.hrSeries.ifEmpty { k.hrSeries },
+                        measuredBy = origin,
+                        measuredMin = a.durationMin,
+                    )
+                    continue
+                }
                 kept[dupIdx] = k.copy(
                     rpe = k.rpe ?: a.rpe,
                     avgHr = k.avgHr ?: a.avgHr,
@@ -80,6 +97,7 @@ object Ingest {
                     notes = k.notes ?: a.notes,
                     loadedAreas = k.loadedAreas.ifEmpty { a.loadedAreas },
                     distanceM = k.distanceM ?: a.distanceM,
+                    hrSeries = k.hrSeries.ifEmpty { a.hrSeries },
                 )
             }
         }
@@ -98,6 +116,17 @@ object Ingest {
 
     /** Spoczynek ok. 1800 kcal/dobę, czyli 1,25 kcal/min. */
     const val RESTING_KCAL_PER_MIN = 1.25
+
+    /**
+     * Czy [other] (z Health Connect) zmierzył ten sam trening lepiej niż [own] z zegarka Rytmu:
+     * ma wyraźnie dłuższy dystans albo tętno, którego Rytm nie ma.
+     */
+    fun betterMeasured(other: Activity, own: Activity): Boolean {
+        if (own.source != Source.WATCH_APP || other.source != Source.HEALTH_CONNECT) return false
+        val d = other.distanceM ?: return false
+        val mine = own.distanceM ?: 0.0
+        return d > mine * 1.3 + 100
+    }
 
     fun bestOrigin(origins: Collection<String>): String = origins.minBy { originRank(it) }
 

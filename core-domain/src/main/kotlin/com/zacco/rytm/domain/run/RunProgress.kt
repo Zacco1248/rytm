@@ -54,6 +54,9 @@ object RunProgression {
     /** Bolesne partie, przy których cofamy krok. Ogólne zakwasy ud po pierwszych biegach nie liczą się do bólu. */
     private val PAIN = setOf(BodyArea.LOWER_BACK, BodyArea.KNEES, BodyArea.CALVES, BodyArea.ANKLES)
 
+    /** Ponad połowa biegu ponad granicą spokojnego tętna to bieg za mocny. */
+    const val TOO_HARD_SHARE = 0.5
+
     fun verdict(log: RunLog): RunVerdict {
         val pain = log.painAreas.any { it in PAIN }
         val rpe = log.rpe
@@ -63,6 +66,8 @@ object RunProgression {
             // Krótszy bieg z Samsung Health to zwykle po prostu krótsze wyjście, a nie przerwany trening.
             log.completion < 0.75 && !log.external -> RunVerdict.STEP_BACK
             rpe == 7 -> RunVerdict.REPEAT
+            // Za szybko: większość biegu ponad granicą spokojnego tętna, więc ten krok jeszcze raz, wolniej.
+            (RunScoring.highShare(log) ?: 0.0) > TOO_HARD_SHARE -> RunVerdict.REPEAT
             log.completion < 0.9 -> RunVerdict.REPEAT
             log.mode == RunMode.CONTINUOUS && !log.external && log.walkShare > 0.25 -> RunVerdict.REPEAT
             else -> RunVerdict.ADVANCE
@@ -164,6 +169,15 @@ object RunProgression {
                 mode = RunMode.INTERVALS
                 reasons += "Niższa gotowość: łatwiejsza wersja tego samego kroku."
             }
+            last != null && ((last.rpe ?: 0) >= 8 || (RunScoring.highShare(last) ?: 0.0) > TOO_HARD_SHARE) -> {
+                mode = RunMode.INTERVALS
+                val share = RunScoring.highShare(last)?.takeIf { it > TOO_HARD_SHARE }
+                reasons += if (share != null) {
+                    "Ostatnio tętno ponad granicą przez ${(share * 100).toInt()}% biegu: dziś z marszem i dużo wolniej, tak żeby dało się rozmawiać."
+                } else {
+                    "Ostatni bieg był bardzo ciężki: dziś z przerwami na marsz i wolniej."
+                }
+            }
             last != null && !last.external && last.mode == RunMode.CONTINUOUS && last.walkShare > 0.3 -> {
                 mode = RunMode.INTERVALS
                 reasons += "Ostatnio dużo marszu w biegu: planowane przerwy pomogą równo rozłożyć siły."
@@ -217,9 +231,19 @@ object RunProgression {
 
     private fun verdictText(v: RunVerdict, log: RunLog): String {
         val done = "Ostatni bieg (krok ${log.step})"
+        // Z kroku 1 nie ma gdzie się cofać: zostajemy, a łatwiej robi się wersją z marszem.
+        if (v == RunVerdict.STEP_BACK && log.step == 1) {
+            return when {
+                log.painAreas.isNotEmpty() -> "Po ostatnim biegu coś bolało: zostajemy przy kroku 1."
+                (log.rpe ?: 0) >= 8 -> "$done był za ciężki (RPE ${log.rpe}): zostajemy przy kroku 1, wolniej."
+                else -> "$done przerwany wcześnie: zostajemy przy kroku 1."
+            }
+        }
         return when (v) {
             RunVerdict.ADVANCE -> "$done zaliczony: dziś krok dalej."
             RunVerdict.REPEAT -> when {
+                (RunScoring.highShare(log) ?: 0.0) > TOO_HARD_SHARE && log.rpe != 7 ->
+                    "$done za szybko (tętno ponad granicą przez ${((RunScoring.highShare(log) ?: 0.0) * 100).toInt()}% biegu): dziś powtórka, wolniej."
                 log.rpe == 7 -> "$done był dość ciężki (RPE 7): dziś powtórka."
                 log.walkShare > 0.25 && log.mode == RunMode.CONTINUOUS -> "$done: sporo marszu, dziś powtórka tego kroku."
                 else -> "$done nie do końca: dziś powtórka."

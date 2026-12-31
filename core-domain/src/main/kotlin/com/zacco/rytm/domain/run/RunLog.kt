@@ -48,6 +48,10 @@ data class RunLog(
     val pain: List<String> = emptyList(),
     /** Bieg z Health Connect (Samsung Health) bez prowadzenia przez Rytm. */
     val external: Boolean = false,
+    /** Jaka część czasu w odcinkach biegu miała tętno (0–1); null w starych zapisach. */
+    val hrCoverage: Double? = null,
+    /** Pomiary (dystans, tętno) uzupełnione z nagrania innej aplikacji, np. „Samsung Health”. */
+    val measuredBy: String? = null,
 ) {
     val date: LocalDate get() = Instant.ofEpochMilli(startedAtMs).atZone(RytmTime.zone).toLocalDate()
 
@@ -76,7 +80,32 @@ data class RunLog(
             return (runSec / (d / 1000.0)).toInt()
         }
 
+    /**
+     * Czy dane z zegarka są zbyt dziurawe, żeby je oceniać (np. inna aplikacja przejęła czujniki w trakcie).
+     * Null, gdy wszystko w porządku.
+     */
+    val dataIssue: String?
+        get() {
+            if (external || measuredBy != null) return null
+            val hrLost = hrCoverage != null && runSec >= 120 && hrCoverage < MIN_HR_COVERAGE
+            val runTime = runSec + walkBreakSec
+            val distLost = place == RunPlace.OUTDOOR && runTime >= 180 &&
+                (runDistanceM ?: 0.0) / runTime < MIN_RUN_SPEED_MPS
+            return when {
+                hrLost && distLost -> "Zegarek zgubił tętno i dystans w trakcie biegu"
+                hrLost -> "Zegarek zgubił tętno w trakcie biegu"
+                distLost -> "Zegarek zgubił dystans w trakcie biegu"
+                else -> null
+            }
+        }
+
     companion object {
+        /** Poniżej tego udziału czasu z tętnem nie oceniamy tętna. */
+        const val MIN_HR_COVERAGE = 0.6
+
+        /** Wolniej niż ok. 17 min/km w odcinkach biegu to nie bieg, tylko utracony GPS i kroki. */
+        const val MIN_RUN_SPEED_MPS = 1.0
+
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
         fun encode(r: RunLog): String = json.encodeToString(serializer(), r)
@@ -86,6 +115,7 @@ data class RunLog(
         fun of(s: RunState, rpe: Int?, pain: Set<BodyArea>, kcal: Int?): RunLog {
             val runSegs = s.segments.filter { it.kind == SegmentKind.RUN }
             val runHrCount = runSegs.sumOf { it.hrCount }
+            val runSegSec = runSegs.sumOf { it.ms } / 1000.0
             // Dystans biegu bez przerw na marsz: proporcjonalnie do czasu, bo przerwa w marszu daje mało metrów.
             val runDist = runSegs.sumOf { st ->
                 val run = (st.ms - st.walkBreakMs).coerceAtLeast(0).toDouble()
@@ -120,6 +150,7 @@ data class RunLog(
                 zones = s.zones,
                 rpe = rpe?.coerceIn(1, 10),
                 pain = pain.map { it.name },
+                hrCoverage = if (runSegSec >= 1) (runHrCount / runSegSec).coerceIn(0.0, 1.0) else null,
             )
         }
 

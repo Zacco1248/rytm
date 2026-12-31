@@ -12,6 +12,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import com.zacco.rytm.domain.run.Cue
+import com.zacco.rytm.domain.run.CueType
 import com.zacco.rytm.domain.run.Vibe
 import java.util.Locale
 import java.util.UUID
@@ -37,8 +38,16 @@ class CoachVoice(context: Context) {
     private val tts: TextToSpeech = TextToSpeech(app) { status ->
         ready = status == TextToSpeech.SUCCESS && setPolish()
         RunStore.updateLive { it.copy(voiceReady = ready) }
-        if (!ready) Log.i(TAG, "Brak polskiego głosu (status $status)")
+        if (!ready) Log.i(TAG, "Brak polskiego głosu (status $status, silnik ${engine()})")
     }
+
+    /** Sprawdzenie przed biegiem: wibracja biegu i zdanie testowe. */
+    fun test() {
+        play(Cue(CueType.SEGMENT, "Test głosu. Tak będę mówić w trakcie biegu.", Vibe.RUN, speak = true), voiceOn = true)
+    }
+
+    /** Silnik mowy na zegarku (do opisu problemu), np. com.samsung.SMT albo com.google.android.tts. */
+    fun engine(): String? = runCatching { tts.defaultEngine }.getOrNull()
 
     private fun setPolish(): Boolean {
         val pl = Locale.forLanguageTag("pl-PL")
